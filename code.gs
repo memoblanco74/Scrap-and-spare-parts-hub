@@ -50,8 +50,13 @@ function getData(tableName) {
     "DeductHistory": "deducthistory",
     "Downgrade": "downgrade",
     "Data": "data",
-    "Users": "users"
+    "Users": "users",
+    "MC_Prices": "mc_prices",
+    "MC_Manual": "mc_manual",
+    "MC_Costs": "mc_costs",
+    "MC_Included": "mc_included"
   };
+  var orderMap = { "mc_costs": "usage_id", "mc_included": "usage_id" };
   
   var tb = tableMap[tableName] || tableName.toLowerCase();
   
@@ -62,7 +67,7 @@ function getData(tableName) {
   
   // حلقة تكرارية لسحب البيانات على دفعات لتخطي حاجز الـ 1000 سطر
   while (fetchMore) {
-    var urlParams = "?select=*&order=id&limit=" + limit + "&offset=" + offset;
+    var urlParams = "?select=*&order=" + (orderMap[tb] || "id") + "&limit=" + limit + "&offset=" + offset;
     var data = supabaseRequest(tb + urlParams);
     
     if (data && data.length > 0) {
