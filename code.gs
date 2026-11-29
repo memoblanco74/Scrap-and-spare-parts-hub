@@ -62,7 +62,7 @@ function getData(tableName) {
   
   // حلقة تكرارية لسحب البيانات على دفعات لتخطي حاجز الـ 1000 سطر
   while (fetchMore) {
-    var urlParams = "?select=*&limit=" + limit + "&offset=" + offset;
+    var urlParams = "?select=*&order=id&limit=" + limit + "&offset=" + offset;
     var data = supabaseRequest(tb + urlParams);
     
     if (data && data.length > 0) {
