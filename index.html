@@ -11136,7 +11136,63 @@ var seg=document.getElementById('uiMotionSeg');if(seg)seg.addEventListener('clic
 setInterval(sync,1500);
 })();
 (function(){
-var APP_VERSION='20261129225705';
+function vis(el){return !!el&&el.offsetWidth>0&&getComputedStyle(el).display!=='none'}
+function blocked(){
+if(typeof currentUser==='undefined'||!currentUser)return true;
+if(window.Swal&&Swal.isVisible&&Swal.isVisible())return true;
+var m=document.querySelectorAll('.modal-overlay');for(var i=0;i<m.length;i++){if(vis(m[i])&&!m[i].classList.contains('closing'))return true}
+return false}
+function list(sel){return Array.prototype.filter.call(document.querySelectorAll(sel),vis)}
+function nestedBar(){
+var a=document.querySelector('.tab-button.active');if(!a)return null;
+var c=document.getElementById(a.dataset.tab);if(!c)return null;
+var bars=c.querySelectorAll('.nested-tab-buttons');
+for(var i=0;i<bars.length;i++){if(vis(bars[i]))return bars[i]}return null}
+function step(dir){
+var bar=nestedBar();
+if(bar){var nb=Array.prototype.filter.call(bar.querySelectorAll('.nested-tab-button'),vis),ni=nb.findIndex(function(b){return b.classList.contains('active')}),nt=ni+dir;
+if(ni>-1&&nt>=0&&nt<nb.length){nb[nt].click();return true}}
+var tb=list('.tab-button'),ti=tb.findIndex(function(b){return b.classList.contains('active')}),tt=ti+dir;
+if(ti<0||tt<0||tt>=tb.length)return false;
+tb[tt].click();
+var nb2=nestedBar();
+if(nb2){var all=Array.prototype.filter.call(nb2.querySelectorAll('.nested-tab-button'),vis);var pick=dir<0?all[all.length-1]:all[0];if(pick&&!pick.classList.contains('active'))pick.click()}
+return true}
+function slide(dir){
+try{var a=document.querySelector('.tab-button.active'),c=a&&document.getElementById(a.dataset.tab);
+if(c&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))c.animate([{opacity:.4,transform:'translateX('+(dir*36)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}catch(e){}}
+function go(dir){if(step(dir))slide(dir)}
+
+document.addEventListener('keydown',function(e){
+if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented)return;
+var t=e.target,tn=t&&t.tagName;
+if(tn==='INPUT'||tn==='TEXTAREA'||tn==='SELECT'||(t&&t.isContentEditable))return;
+if(t&&t.closest&&t.closest('[role="slider"],[role="tablist"],[role="listbox"]'))return;
+if(blocked())return;
+var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s).length>0)return;
+e.preventDefault();go(e.key==='ArrowRight'?1:-1)});
+
+var sx=0,sy=0,st=0,ok=false;
+function hscroll(el){
+while(el&&el!==document.body&&el!==document.documentElement){
+if(el.nodeType===1){var cs=getComputedStyle(el),ox=cs.overflowX;if((ox==='auto'||ox==='scroll')&&el.scrollWidth>el.clientWidth+4)return true}
+el=el.parentElement}return false}
+document.addEventListener('touchstart',function(e){
+ok=false;if(e.touches.length!==1)return;
+var t=e.target;
+if(t.closest&&t.closest('input,textarea,select,canvas,.sw-swipe,.tab-buttons,.nested-tab-buttons,[contenteditable="true"],#fxRadial'))return;
+if(hscroll(t)||blocked())return;
+sx=e.touches[0].clientX;sy=e.touches[0].clientY;st=Date.now();ok=true},{passive:true});
+document.addEventListener('touchend',function(e){
+if(!ok)return;ok=false;
+var c=e.changedTouches[0],dx=c.clientX-sx,dy=c.clientY-sy;
+if(Date.now()-st>800||Math.abs(dx)<80||Math.abs(dy)>Math.abs(dx)*.55)return;
+var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s).length>0)return;
+go(dx<0?1:-1)},{passive:true});
+})();
+(function(){
+var APP_VERSION='20261201073353';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
