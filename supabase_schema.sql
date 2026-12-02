@@ -651,6 +651,9 @@ begin
     ids := array[payload->>'partId'];
   end if;
   if exists (select 1 from public.spareparts where id::text = any(ids) and use_locked) then
+    if public._user_has_perm(payload->>'username', payload->>'password', 'spareParts', 'canUseLocked') then
+      return;
+    end if;
     raise exception 'This card is locked. Ask an authorized user to unlock it.';
   end if;
 end;
