@@ -1889,7 +1889,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
     /* ==========================================================================
    11. Spare Parts Specifics
    ========================================================================== */
-.spare-part-card.locked-card{opacity:1;border-style:solid;border-color:#b91c1c;border-left-color:#b91c1c}.sp-lock-banner{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:10px 16px;background:linear-gradient(90deg,#7f1d1d,#b91c1c);color:#fff;font-weight:700;font-size:.9em;margin:-20px -20px -4px}.sp-lock-banner small{margin-left:auto;font-weight:500;opacity:.9;font-size:.82em}#sparePartsCardContainer[data-spstyle="b"] .sp-lock-banner{margin:0}#sparePartsCardContainer[data-spstyle="a"] .sp-lock-banner{margin:-18px -16px -4px -22px}#sparePartsCardContainer[data-spstyle="c"] .sp-lock-banner{margin:-14px -14px -4px}.sp-lock-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:rgba(239,68,68,.15);color:#ef4444;font-weight:700;font-size:.85em}
+.spare-part-card.locked-card{opacity:1;border-style:solid;border-color:#b91c1c;border-left-color:#b91c1c}.sp-lock-banner{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:10px 16px;background:linear-gradient(90deg,#7f1d1d,#b91c1c);color:#fff;font-weight:700;font-size:.9em;margin:-20px -20px -4px}.out-of-stock.locked-card::after{top:84px;right:-30px}.sp-lock-banner small{margin-left:auto;font-weight:500;opacity:.9;font-size:.82em}#sparePartsCardContainer[data-spstyle="b"] .sp-lock-banner{margin:0}#sparePartsCardContainer[data-spstyle="a"] .sp-lock-banner{margin:-18px -16px -4px -22px}#sparePartsCardContainer[data-spstyle="c"] .sp-lock-banner{margin:-14px -14px -4px}.sp-lock-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:rgba(239,68,68,.15);color:#ef4444;font-weight:700;font-size:.85em}
     .spare-parts-card-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(395px, 1fr));
@@ -11202,7 +11202,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261202144043';
+var APP_VERSION='20261202144400';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
