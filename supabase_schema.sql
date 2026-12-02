@@ -1404,20 +1404,72 @@ end;
 $function$
 ;
 
+-- Device Lookup: serial is the identity (latest scan wins)
+create or replace function public._dl_good_serial(s text) returns boolean
+language sql immutable as $$
+  select s is not null and length(trim(s)) >= 4
+    and lower(trim(s)) !~ '^(invalid|none|n/a|na|null|unknown|default string|to be filled by o\.?e\.?m\.?|system serial number|not applicable|not specified|oem|o\.e\.m\.?|0+|x+|-+|\.+)$'
+    and lower(trim(s)) !~ '^(.)\1+$'
+$$;
+
+create table if not exists public.dl_dedup_backup (
+  id bigserial primary key,
+  created_at timestamptz default now(),
+  tbl text,
+  row_data jsonb
+);
+alter table public.dl_dedup_backup enable row level security;
+
+create or replace function public._dl_repoint(p_old text, p_new text, p_new_name text) returns void
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if p_old is null or p_new is null or p_old = p_new then return; end if;
+  update dl_keys k set name_lc = p_new from dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old
+    and not exists (select 1 from dl_keys k2 where k2.batch_id = k.batch_id and k2.name_lc = p_new);
+  delete from dl_keys k using dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old;
+  update dl_bitlocker k set name_lc = p_new from dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old
+    and not exists (select 1 from dl_bitlocker k2 where k2.batch_id = k.batch_id and k2.name_lc = p_new);
+  delete from dl_bitlocker k using dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old;
+  update dl_disks k set name_lc = p_new from dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old
+    and not exists (select 1 from dl_disks k2 where k2.batch_id = k.batch_id and k2.name_lc = p_new);
+  delete from dl_disks k using dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old;
+  update installed_computers c set name_lc = p_new, name = coalesce(p_new_name, c.name) from installed_batches ib where ib.id = c.batch_id and ib.active and c.name_lc = p_old
+    and not exists (select 1 from installed_computers c2 where c2.batch_id = c.batch_id and c2.name_lc = p_new);
+  delete from installed_app_items i using installed_computers c, installed_batches ib where i.computer_id = c.id and ib.id = c.batch_id and ib.active and c.name_lc = p_old;
+  delete from installed_computers c using installed_batches ib where ib.id = c.batch_id and ib.active and c.name_lc = p_old;
+end $$;
+
+create or replace function public._dl_dedupe_main(p_batch uuid) returns int
+language plpgsql security definer set search_path to 'public' as $$
+declare r record; n int := 0;
+begin
+  for r in
+    select l.name_lc as old_lc, w.name_lc as new_lc, w.name as new_name
+    from (select name_lc, serial_lc, row_number() over (partition by serial_lc order by scan_date desc nulls last, name_lc) rn
+          from dl_main where batch_id = p_batch and _dl_good_serial(serial)) l
+    join (select name_lc, name, serial_lc, row_number() over (partition by serial_lc order by scan_date desc nulls last, name_lc) rn
+          from dl_main where batch_id = p_batch and _dl_good_serial(serial)) w on w.serial_lc = l.serial_lc and w.rn = 1
+    where l.rn > 1
+  loop
+    perform _dl_repoint(r.old_lc, r.new_lc, r.new_name);
+    delete from dl_main where batch_id = p_batch and name_lc = r.old_lc;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+
 CREATE OR REPLACE FUNCTION public.dl_finish(payload jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
 AS $function$
-declare v_batch uuid := (payload->>'batchId')::uuid; v_ds text; v_c int;
+declare v_batch uuid := (payload->>'batchId')::uuid; v_ds text; v_c int; v_d int := 0;
 begin
   if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
     raise exception 'Permission denied';
   end if;
   select dataset into v_ds from dl_batches where id = v_batch and active = false and uploaded_by = payload->>'username';
   if v_ds is null then raise exception 'Invalid batch'; end if;
-  if v_ds = 'main' then select count(*) into v_c from dl_main where batch_id = v_batch;
+  if v_ds = 'main' then v_d := public._dl_dedupe_main(v_batch); select count(*) into v_c from dl_main where batch_id = v_batch;
   elsif v_ds = 'keys' then select count(*) into v_c from dl_keys where batch_id = v_batch;
   elsif v_ds = 'bitlocker' then select count(*) into v_c from dl_bitlocker where batch_id = v_batch;
   else select count(*) into v_c from dl_disks where batch_id = v_batch; end if;
@@ -1425,9 +1477,10 @@ begin
   if v_ds = 'disks' then update dl_batches set active = false where dataset = 'health' and active; end if;
   update dl_batches set active = false where dataset = v_ds and active;
   update dl_batches set active = true, row_count = v_c, created_at = now() where id = v_batch;
-  return jsonb_build_object('rows', v_c);
+  return jsonb_build_object('rows', v_c, 'merged', v_d);
 end;
 $function$
+;
 ;
 
 CREATE OR REPLACE FUNCTION public.dl_health_chunk(payload jsonb)
@@ -1492,12 +1545,10 @@ $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.dl_merge_chunk(payload jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
 AS $function$
-declare v_ds text := payload->>'dataset'; v_batch uuid; v_n int; v_carry jsonb := '[]'::jsonb;
+declare v_ds text := payload->>'dataset'; v_batch uuid; v_n int := 0; v_carry jsonb := '[]'::jsonb;
+  r record; v_old text; v_old_scan timestamp; v_good boolean;
 begin
   if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
     raise exception 'Permission denied';
@@ -1506,36 +1557,67 @@ begin
   select id into v_batch from dl_batches where dataset = v_ds and active limit 1;
   if v_batch is null then raise exception 'No report uploaded yet. Use Upload first.'; end if;
   if v_ds = 'main' then
-    insert into dl_main(batch_id, name, name_lc, serial, serial_lc, ou, usr, os_name, os_release, mac, ip, scan_date, memory, display_name)
-    select v_batch, e->>0, lower(e->>0), nullif(e->>1,''), lower(nullif(e->>1,'')), nullif(e->>2,''), nullif(e->>3,''), nullif(e->>4,''), nullif(e->>5,''), nullif(e->>6,''), nullif(e->>7,''), nullif(e->>8,'')::timestamp, nullif(e->>9,''), nullif(e->>10,'')
-    from jsonb_array_elements(payload->'rows') e
-    on conflict (batch_id, name_lc) do update set
-      name = excluded.name, serial = excluded.serial, serial_lc = excluded.serial_lc, ou = excluded.ou, usr = excluded.usr,
-      os_name = excluded.os_name, os_release = excluded.os_release, mac = excluded.mac, ip = excluded.ip,
-      scan_date = excluded.scan_date, memory = excluded.memory, display_name = excluded.display_name
-    where dl_main.scan_date is null or excluded.scan_date is null or excluded.scan_date >= dl_main.scan_date;
+    for r in
+      select distinct on (case when public._dl_good_serial(nullif(e->>1,'')) then 's:' || lower(trim(e->>1)) else 'n:' || lower(e->>0) end)
+        e->>0 as name, nullif(e->>1,'') as serial, nullif(e->>2,'') as ou, nullif(e->>3,'') as usr, nullif(e->>4,'') as os_name,
+        nullif(e->>5,'') as os_release, nullif(e->>6,'') as mac, nullif(e->>7,'') as ip, nullif(e->>8,'')::timestamp as scan_date,
+        nullif(e->>9,'') as memory, nullif(e->>10,'') as display_name
+      from jsonb_array_elements(payload->'rows') e
+      order by case when public._dl_good_serial(nullif(e->>1,'')) then 's:' || lower(trim(e->>1)) else 'n:' || lower(e->>0) end,
+               nullif(e->>8,'')::timestamp desc nulls last
+    loop
+      v_good := public._dl_good_serial(r.serial);
+      v_old := null;
+      if v_good then
+        select name_lc, scan_date into v_old, v_old_scan from dl_main where batch_id = v_batch and serial_lc = lower(r.serial)
+          order by scan_date desc nulls last, name_lc limit 1;
+      end if;
+      if v_old is not null then
+        if v_old_scan is not null and r.scan_date is not null and r.scan_date < v_old_scan then continue; end if;
+        if v_old <> lower(r.name) then
+          delete from dl_main where batch_id = v_batch and name_lc = lower(r.name) and name_lc <> v_old;
+        end if;
+        update dl_main set name = r.name, name_lc = lower(r.name), serial = r.serial, serial_lc = lower(r.serial), ou = r.ou, usr = r.usr,
+          os_name = r.os_name, os_release = r.os_release, mac = r.mac, ip = r.ip, scan_date = r.scan_date, memory = r.memory, display_name = r.display_name
+          where batch_id = v_batch and name_lc = v_old;
+        delete from dl_main where batch_id = v_batch and serial_lc = lower(r.serial) and name_lc <> lower(r.name);
+        perform public._dl_repoint(v_old, lower(r.name), r.name);
+      else
+        insert into dl_main(batch_id, name, name_lc, serial, serial_lc, ou, usr, os_name, os_release, mac, ip, scan_date, memory, display_name)
+        values (v_batch, r.name, lower(r.name), r.serial, lower(r.serial), r.ou, r.usr, r.os_name, r.os_release, r.mac, r.ip, r.scan_date, r.memory, r.display_name)
+        on conflict (batch_id, name_lc) do update set
+          serial = excluded.serial, serial_lc = excluded.serial_lc, ou = excluded.ou, usr = excluded.usr,
+          os_name = excluded.os_name, os_release = excluded.os_release, mac = excluded.mac, ip = excluded.ip,
+          scan_date = excluded.scan_date, memory = excluded.memory, display_name = excluded.display_name
+        where dl_main.scan_date is null or excluded.scan_date is null or excluded.scan_date >= dl_main.scan_date;
+      end if;
+      v_n := v_n + 1;
+    end loop;
   elsif v_ds = 'keys' then
     delete from dl_keys where batch_id = v_batch and name_lc in (select lower(e->>0) from jsonb_array_elements(payload->'rows') e);
     insert into dl_keys(batch_id, name_lc, arch, win_key, serial)
     select v_batch, lower(e->>0), nullif(e->>1,''), nullif(e->>2,''), nullif(e->>3,'')
     from jsonb_array_elements(payload->'rows') e;
+    get diagnostics v_n = row_count;
   elsif v_ds = 'bitlocker' then
     delete from dl_bitlocker where batch_id = v_batch and name_lc in (select lower(e->>0) from jsonb_array_elements(payload->'rows') e);
     insert into dl_bitlocker(batch_id, name_lc, key_id, recovery_pw, usr, serial)
     select v_batch, lower(e->>0), nullif(e->>1,''), nullif(e->>2,''), nullif(e->>3,''), nullif(e->>4,'')
     from jsonb_array_elements(payload->'rows') e;
+    get diagnostics v_n = row_count;
   else
     select coalesce(jsonb_agg(jsonb_build_array(x.name_lc, x.model, x.serial_cdi, x.health_pct, x.temp_c, x.letters, x.health_status)), '[]'::jsonb) into v_carry from dl_disks x where x.batch_id = v_batch and x.serial_cdi is not null and x.name_lc in (select lower(e->>0) from jsonb_array_elements(payload->'rows') e);
     delete from dl_disks where batch_id = v_batch and name_lc in (select lower(e->>0) from jsonb_array_elements(payload->'rows') e);
     insert into dl_disks(batch_id, name_lc, dtype, model, serial, size_gb, smart)
     select v_batch, lower(e->>0), nullif(e->>1,''), nullif(e->>2,''), nullif(e->>3,''), nullif(e->>4,'')::numeric, nullif(e->>5,'')
     from jsonb_array_elements(payload->'rows') e;
+    get diagnostics v_n = row_count;
   end if;
-  get diagnostics v_n = row_count;
   if v_ds = 'disks' and jsonb_array_length(v_carry) > 0 then perform public.dl_apply_health(v_batch, v_carry); end if;
   return jsonb_build_object('rows', v_n);
 end;
 $function$
+;
 ;
 
 CREATE OR REPLACE FUNCTION public.dl_merge_finish(payload jsonb)
