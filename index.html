@@ -10762,7 +10762,9 @@ else if(a==='token'){
 var go=await Swal.fire({title:'Create a new token?',text:'The Gmail script must be updated with the new token. The old token stops working immediately.',icon:'warning',showCancelButton:true,confirmButtonText:'Create'});
 if(!go.isConfirmed)return;
 var t=await rpc('dl_auto_token');
-await Swal.fire({title:'Script token',icon:'success',html:'<div style="text-align:left;">Copy it now into Apps Script > Project Settings > Script properties as <b>AUTO_TOKEN</b>. It will not be shown again.<input type="text" readonly id="dlTokBox" value="'+escapeHtml(t.token)+'" style="width:100%;box-sizing:border-box;margin-top:10px;padding:8px;font-family:monospace;" onclick="this.select()"></div>',confirmButtonText:'Done'});
+var rowsT=[['SUPABASE_URL',SUPABASE_URL_CLIENT],['SUPABASE_ANON_KEY',SUPABASE_ANON_KEY],['AUTO_TOKEN',t.token]];
+window.__dlCopy=function(b){var v=b.getAttribute('data-v');try{navigator.clipboard.writeText(v)}catch(e){var x=b.previousElementSibling;x.select();document.execCommand('copy')}b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1200)};
+await Swal.fire({title:'Script properties',icon:'success',width:640,html:'<div style="text-align:left;font-size:.92em;">In Apps Script open Project Settings, scroll to <b>Script properties</b>, press <b>Add script property</b> three times and paste each name and value. Then press <b>Save script properties</b>. The token is shown only once.'+rowsT.map(function(r){return '<div style="margin-top:12px;"><b>'+r[0]+'</b><div style="display:flex;gap:6px;margin-top:4px;"><input type="text" readonly value="'+escapeHtml(r[1])+'" style="flex:1;min-width:0;box-sizing:border-box;padding:8px;font-family:monospace;font-size:.85em;" onclick="this.select()"><button type="button" class="custom-btn" data-v="'+escapeHtml(r[1])+'" onclick="window.__dlCopy(this)">Copy</button></div></div>'}).join('')+'</div>',confirmButtonText:'Done'});
 await loadAuto()}
 else if(a==='logrow'){var l=autoState.log[Number(b.dataset.i)];if(!l)return;Swal.fire({title:dsTitle(l.dataset)+' - '+l.status,html:'<div style="text-align:left;white-space:pre-wrap;word-break:break-word;font-size:.9em;">'+escapeHtml([l.details,l.subject?'Subject: '+l.subject:'',l.file_name?'File: '+l.file_name:'',l.rows!=null?'Rows: '+l.rows:''].filter(Boolean).join('\n\n'))+'</div>'})}
 }catch(er){showNotification(er.message||'Failed','error')}});
@@ -11279,7 +11281,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261204113504';
+var APP_VERSION='20261204114729';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
