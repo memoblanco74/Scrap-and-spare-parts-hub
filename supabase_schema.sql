@@ -524,6 +524,7 @@ create table if not exists public.users (
   ks_permissions_json jsonb,
   a_permissions_json text,
   favorites_json text,
+  disabled boolean not null default false,
   id bigint not null,
   constraint users_pkey PRIMARY KEY (id)
 );
@@ -675,7 +676,7 @@ begin
   if p_username = '__autoreports__' then
     return p_section = 'deviceLookup' and p_key in ('canUpload','visible') and exists (select 1 from public.dl_auto_config c where c.token_hash is not null and c.token_hash = encode(sha256(convert_to(coalesce(p_password,''),'utf8')),'hex'));
   end if;
-  select * into u from public.users where username = p_username and password_encoded = p_password limit 1;
+  select * into u from public.users where username = p_username and password_encoded = p_password and not coalesce(disabled,false) limit 1;
   if not found then return false; end if;
   perms := case when jsonb_typeof(u.permissions_json)='string' then (u.permissions_json #>> '{}')::jsonb else u.permissions_json end;
   return coalesce(perms->p_section->>p_key, 'false') = 'true';
@@ -790,7 +791,7 @@ begin
   if not public._user_has_perm(payload->>'username', payload->>'password', 'manageUsers', 'visible') then
     raise exception 'Permission denied';
   end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('username', username, 'permissions', permissions_json, 'comment', coalesce(comment,''))) from public.users), '[]'::jsonb);
+  return coalesce((select jsonb_agg(jsonb_build_object('username', username, 'permissions', permissions_json, 'comment', coalesce(comment,''), 'disabled', disabled)) from public.users), '[]'::jsonb);
 end;
 $function$
 ;
@@ -1884,7 +1885,7 @@ declare
   u record;
 begin
   select username, permissions_json, comment into u from public.users
-  where username = v_user and password_encoded is not null and password_encoded = v_hash limit 1;
+  where username = v_user and password_encoded is not null and password_encoded = v_hash and not coalesce(disabled,false) limit 1;
   if not found then return jsonb_build_object('valid', false); end if;
   return jsonb_build_object('valid', true, 'email', u.username, 'permissions', u.permissions_json, 'comment', coalesce(u.comment,''));
 end;
@@ -2177,7 +2178,7 @@ AS $function$
 declare ev text := payload->>'event'; tgt text;
 begin
   if ev not in ('connect','disconnect','navigate') then raise exception 'bad event'; end if;
-  if not exists(select 1 from public.users where username=payload->>'username' and password_encoded=payload->>'password') then raise exception 'Not authorized'; end if;
+  if not exists(select 1 from public.users where username=payload->>'username' and password_encoded = payload->>'password' and not coalesce(disabled,false)) then raise exception 'Not authorized'; end if;
   tgt := coalesce(nullif(payload->>'target',''), payload->>'username');
   if tgt <> payload->>'username' and not public._user_has_perm(payload->>'username',payload->>'password','liveUsers','visible') then raise exception 'Not authorized'; end if;
   insert into public.presence_events(username,event,page,device,session_key)
@@ -2200,14 +2201,14 @@ declare
   u record;
   v_valid boolean := false;
 begin
-  select username, password_encoded, permissions_json, comment into u from users where username = v_email limit 1;
+  select username, password_encoded, permissions_json, comment, disabled into u from users where username = v_email limit 1;
 
-  if found and u.password_encoded is not null and u.password_encoded = v_hash then
+  if found and u.password_encoded is not null and u.password_encoded = v_hash and not coalesce(u.disabled,false) then
     v_valid := true;
   end if;
 
   insert into logs (timestamp, "user", action, details)
-  values ((now() at time zone 'Africa/Cairo'), coalesce(nullif(v_email,''), 'unknown'), 'Login Attempt', case when v_valid then 'Success' else 'Failed' end);
+  values ((now() at time zone 'Africa/Cairo'), coalesce(nullif(v_email,''), 'unknown'), 'Login Attempt', case when v_valid then 'Success' when found and coalesce(u.disabled,false) then 'Blocked (account disabled)' else 'Failed' end);
 
   if v_valid then
     return jsonb_build_object('valid', true, 'permissions', u.permissions_json, 'email', u.username, 'comment', coalesce(u.comment, ''));
@@ -2227,7 +2228,7 @@ AS $function$
 declare s text := lower(trim(coalesce(payload->>'serial','')));
         s2 text; r record;
 begin
-  if not exists (select 1 from public.users where username = payload->>'username' and password_encoded = payload->>'password') then
+  if not exists (select 1 from public.users where username = payload->>'username' and password_encoded = payload->>'password' and not coalesce(disabled,false)) then
     raise exception 'Permission denied';
   end if;
   if s = '' then return jsonb_build_object('found', false); end if;
@@ -2652,7 +2653,7 @@ declare
   u record;
   newv text;
 begin
-  select * into u from public.users where username = payload->>'username' and password_encoded = payload->>'password' limit 1;
+  select * into u from public.users where username = payload->>'username' and password_encoded = payload->>'password' and not coalesce(disabled,false) limit 1;
   if not found then raise exception 'Not authorized'; end if;
   if coalesce((case when jsonb_typeof(u.permissions_json)='string' then (u.permissions_json #>> '{}')::jsonb else u.permissions_json end)->'manageUsers'->>'visible','false') <> 'true' then raise exception 'Admins only'; end if;
   update public.app_config
@@ -2687,7 +2688,7 @@ CREATE OR REPLACE FUNCTION public.remove_push_subscription(payload jsonb)
 AS $function$
 declare u record;
 begin
-  select * into u from public.users where username = payload->>'username' and password_encoded = payload->>'password' limit 1;
+  select * into u from public.users where username = payload->>'username' and password_encoded = payload->>'password' and not coalesce(disabled,false) limit 1;
   if not found then raise exception 'Not authorized'; end if;
   delete from public.push_subscriptions where endpoint = payload->>'endpoint' and username = u.username;
   return jsonb_build_object('ok', true);
@@ -3089,7 +3090,7 @@ declare
   u record;
   sub jsonb := payload->'subscription';
 begin
-  select * into u from public.users where username = payload->>'username' and password_encoded = payload->>'password' limit 1;
+  select * into u from public.users where username = payload->>'username' and password_encoded = payload->>'password' and not coalesce(disabled,false) limit 1;
   if not found then raise exception 'Not authorized'; end if;
   if coalesce((case when jsonb_typeof(u.permissions_json)='string' then (u.permissions_json #>> '{}')::jsonb else u.permissions_json end)->'notifications'->>'receive','false') <> 'true' then raise exception 'Notification permission required'; end if;
   if sub is null or sub->>'endpoint' is null or sub->'keys'->>'p256dh' is null or sub->'keys'->>'auth' is null then raise exception 'Invalid subscription'; end if;
@@ -3147,7 +3148,8 @@ begin
     update users
       set password_encoded = coalesce(v_password, password_encoded),
           permissions_json = v_perms,
-          comment = v_comment
+          comment = v_comment,
+          disabled = coalesce((payload->>'disabled')::boolean, disabled)
       where username = v_username;
     return jsonb_build_object('status','success','result','User Updated');
   else
@@ -3755,4 +3757,20 @@ begin
     values ((now() at time zone 'Africa/Cairo'), 'Auto Reports', v_title || ' - ' || v_ds, left(coalesce(payload->>'details',''), 1500));
   end if;
   return jsonb_build_object('ok', true);
+end $$;
+
+alter table public.users add column if not exists disabled boolean not null default false;
+
+create or replace function public.delete_logs_by_ids(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare v_ids bigint[]; n int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'logs', 'canClear') then raise exception 'Permission denied'; end if;
+  select coalesce(array_agg(x::bigint), '{}') into v_ids from jsonb_array_elements_text(coalesce(payload->'ids','[]'::jsonb)) x;
+  if coalesce(array_length(v_ids,1),0) = 0 then return jsonb_build_object('deleted', 0); end if;
+  delete from logs where id = any(v_ids);
+  get diagnostics n = row_count;
+  insert into logs ("timestamp","user",action,details)
+  values ((now() at time zone 'Africa/Cairo'), payload->>'username', 'Delete Logs', n || ' selected log entries were deleted.');
+  return jsonb_build_object('deleted', n);
 end $$;
