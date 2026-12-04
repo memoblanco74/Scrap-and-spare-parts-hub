@@ -1,0 +1,404 @@
+var DS_ORDER = ['main', 'keys', 'disks', 'health', 'bitlocker', 'apps'];
+var DS_TITLE = {
+  main: 'All Xceed Computers main report',
+  keys: 'Windows 10 installed key',
+  disks: 'Hard Disk serial number reports',
+  health: 'Disk Health Percentage',
+  bitlocker: 'BitLocker Recovery Password',
+  apps: 'All Installed Applications'
+};
+var MAX_RUN_MS = 270000;
+
+function installTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'autoReportsTick') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('autoReportsTick').timeBased().everyMinutes(5).create();
+}
+
+function cfg_(k) {
+  var v = PropertiesService.getScriptProperties().getProperty(k);
+  if (!v) throw new Error('Missing script property: ' + k);
+  return v;
+}
+
+function rpc_(fn, extra) {
+  var url = cfg_('SUPABASE_URL').replace(/\/+$/, '') + '/rest/v1/rpc/' + fn;
+  var anon = cfg_('SUPABASE_ANON_KEY');
+  var body = JSON.stringify({ payload: Object.assign({ username: '__autoreports__', password: cfg_('AUTO_TOKEN') }, extra || {}) });
+  var last = null;
+  for (var t = 0; t < 3; t++) {
+    try {
+      var r = UrlFetchApp.fetch(url, {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { apikey: anon, Authorization: 'Bearer ' + anon },
+        payload: body,
+        muteHttpExceptions: true
+      });
+      var code = r.getResponseCode();
+      var txt = r.getContentText();
+      if (code >= 200 && code < 300) return txt ? JSON.parse(txt) : null;
+      var msg = txt;
+      try { var j = JSON.parse(txt); msg = j.message || txt; } catch (e) {}
+      last = new Error(msg + ' (HTTP ' + code + ')');
+      if (code >= 400 && code < 500 && code !== 429 && code !== 408) throw last;
+    } catch (e) {
+      last = e;
+      if (/Permission denied|\(HTTP 4(?!29|08)/.test(String(e.message))) throw e;
+    }
+    Utilities.sleep(1000 * (t + 1));
+  }
+  throw last;
+}
+
+function getFailed_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('FAILED_IDS') || '{}'); } catch (e) { return {}; }
+}
+
+function setFailed_(o) {
+  var cut = Date.now() - 20 * 86400000;
+  Object.keys(o).forEach(function (k) { if (o[k] < cut) delete o[k]; });
+  PropertiesService.getScriptProperties().setProperty('FAILED_IDS', JSON.stringify(o));
+}
+
+function notifyFallback_(subject, body) {
+  try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), subject, body); } catch (e) {}
+}
+
+function logRemote_(o) {
+  try {
+    rpc_('dl_auto_agent_log', o);
+  } catch (e) {
+    if (o.notify) notifyFallback_('Auto Report ' + o.status + ' - ' + o.dataset, String(o.details || '') + '\n\n(App log unavailable: ' + e.message + ')');
+  }
+}
+
+function autoReportsTick() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return;
+  var started = Date.now();
+  try {
+    var conf = rpc_('dl_auto_agent_config', {});
+    if (!conf || !conf.enabled) return;
+    var props = PropertiesService.getScriptProperties();
+    var forced = conf.flags && conf.flags.run_requested;
+    if (conf.flags && conf.flags.retry_requested) props.setProperty('FAILED_IDS', '{}');
+    var lastRun = Number(props.getProperty('LAST_RUN') || 0);
+    if (!forced && Date.now() - lastRun < (conf.check_every_min || 15) * 60000 - 30000) return;
+    props.setProperty('LAST_RUN', String(Date.now()));
+
+    (conf.overdue || []).forEach(function (o) {
+      logRemote_({
+        dataset: o.dataset, status: 'missing', ukey: o.ukey, notify: true,
+        details: DS_TITLE[o.dataset] + ' was expected at ' + o.expected + ' (Cairo time) but no matching email has been processed yet.'
+      });
+    });
+
+    var done = {};
+    (conf.done || []).forEach(function (k) { done[k] = true; });
+    var settings = {};
+    (conf.settings || []).forEach(function (s) { settings[s.dataset] = s; });
+
+    DS_ORDER.forEach(function (ds) {
+      var s = settings[ds];
+      if (!s) return;
+      if (Date.now() - started > MAX_RUN_MS) return;
+      try {
+        processDataset_(ds, s, done, conf.counts || {});
+      } catch (e) {
+        logRemote_({ dataset: ds, status: 'failed', notify: true, details: 'Unexpected error while checking email for ' + DS_TITLE[ds] + ': ' + (e && e.message ? e.message : e) });
+      }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function runNow() {
+  PropertiesService.getScriptProperties().deleteProperty('LAST_RUN');
+  autoReportsTick();
+}
+
+function esc_(v) { return String(v).replace(/"/g, ''); }
+
+function findCandidates_(ds, s, done) {
+  var days = s.freq === 'weekly' ? 10 : 4;
+  var q = 'from:(' + esc_(s.sender) + ') has:attachment newer_than:' + days + 'd';
+  if (s.subject_contains) q += ' subject:("' + esc_(s.subject_contains) + '")';
+  var threads = GmailApp.search(q, 0, 30);
+  var failed = getFailed_();
+  var senderLc = String(s.sender).toLowerCase();
+  var subjLc = s.subject_contains ? String(s.subject_contains).toLowerCase() : '';
+  var fileLc = s.filename_contains ? String(s.filename_contains).toLowerCase() : '';
+  var cutoff = Date.now() - days * 86400000;
+  var out = [];
+  threads.forEach(function (th) {
+    th.getMessages().forEach(function (m) {
+      if (m.getDate().getTime() < cutoff) return;
+      if (String(m.getFrom()).toLowerCase().indexOf(senderLc) === -1) return;
+      if (subjLc && String(m.getSubject()).toLowerCase().indexOf(subjLc) === -1) return;
+      var att = m.getAttachments({ includeInlineImages: false, includeAttachments: true }).filter(function (a) {
+        var n = String(a.getName()).toLowerCase();
+        return /\.xlsx$/.test(n) && (!fileLc || n.indexOf(fileLc) !== -1);
+      });
+      if (!att.length) return;
+      var key = ds + ':' + m.getId();
+      if (done[key] || failed[key]) return;
+      out.push({ key: key, id: m.getId(), date: m.getDate(), subject: m.getSubject(), att: att[0] });
+    });
+  });
+  out.sort(function (a, b) { return a.date - b.date; });
+  return out;
+}
+
+function processDataset_(ds, s, done, counts) {
+  var cands = findCandidates_(ds, s, done);
+  if (!cands.length) return;
+  var newest = cands[cands.length - 1];
+  cands.slice(0, -1).forEach(function (c) {
+    logRemote_({ dataset: ds, status: 'skipped', ukey: c.key, subject: c.subject, fileName: c.att.getName(), details: 'Skipped: a newer email with the same report was available.', notify: false });
+  });
+  var stage = 'reading attachment';
+  var fileName = newest.att.getName();
+  var info = 'Email: "' + newest.subject + '" (' + Utilities.formatDate(newest.date, 'Africa/Cairo', 'yyyy-MM-dd HH:mm') + '), file: ' + fileName + '. ';
+  try {
+    var grid = xlsxToRows_(newest.att.copyBlob());
+    stage = 'validating the report';
+    var data = PARSERS[ds](grid);
+    if (!data.length || (ds === 'apps' && !data.length)) throw new Error('No data rows were found in the file.');
+    var current = Number(counts[ds] || 0);
+    var size = data.length;
+    if (current >= 200 && size < current * 0.5) {
+      throw new Error('The file has only ' + size + ' ' + (ds === 'apps' ? 'computers' : 'rows') + ' but the current data has ' + current + '. This looks like a partial or wrong report.');
+    }
+    stage = 'uploading';
+    var res = UPLOADERS[ds](data, fileName);
+    logRemote_({ dataset: ds, status: 'success', ukey: newest.key, subject: newest.subject, fileName: fileName, rows: size, notify: true, details: DS_TITLE[ds] + ' updated successfully. ' + res + ' ' + info });
+  } catch (e) {
+    var failed = getFailed_();
+    failed[newest.key] = Date.now();
+    setFailed_(failed);
+    var partial = stage === 'uploading' ? ' Update was stopped; part of the rows may already be updated. Fix the cause then press Retry in Auto Reports settings.' : ' Nothing was changed in the data. After fixing the report press Retry in Auto Reports settings.';
+    logRemote_({
+      dataset: ds, status: 'failed', ukey: 'failed:' + newest.key, subject: newest.subject, fileName: fileName, notify: true,
+      details: 'Update of ' + DS_TITLE[ds] + ' STOPPED while ' + stage + '. Reason: ' + (e && e.message ? e.message : e) + '.' + partial + ' ' + info
+    });
+  }
+}
+
+function xlsxToRows_(blob) {
+  blob.setContentType('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  var meta = { name: 'tmp-autoreport-' + Date.now(), mimeType: 'application/vnd.google-apps.spreadsheet' };
+  var f;
+  if (Drive.Files.create) f = Drive.Files.create(meta, blob);
+  else f = Drive.Files.insert({ title: meta.name, mimeType: meta.mimeType }, blob, { convert: true });
+  try {
+    var ss = SpreadsheetApp.openById(f.id);
+    var sh = ss.getSheets()[0];
+    var tz = ss.getSpreadsheetTimeZone();
+    var vals = sh.getDataRange().getValues();
+    var out = new Array(vals.length);
+    for (var i = 0; i < vals.length; i++) {
+      var r = vals[i], n = new Array(r.length);
+      for (var j = 0; j < r.length; j++) {
+        var v = r[j];
+        if (v === '') n[j] = null;
+        else if (v instanceof Date) n[j] = { d: Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ss") };
+        else n[j] = v;
+      }
+      out[i] = n;
+    }
+    return out;
+  } finally {
+    try { DriveApp.getFileById(f.id).setTrashed(true); } catch (e) {}
+  }
+}
+
+function s_(v) {
+  if (v == null) return '';
+  if (typeof v === 'object' && v.d) return v.d;
+  return String(v).trim();
+}
+
+function ser_(v) {
+  if (v && typeof v === 'object' && v.d) return v.d;
+  if (typeof v !== 'number') return '';
+  var d = new Date(Math.round((v - 25569) * 86400) * 1000);
+  return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 19);
+}
+
+function findHeader_(rows, need, label) {
+  var best = null;
+  for (var i = 0; i < Math.min(rows.length, 10); i++) {
+    var r = rows[i] || [], m = {};
+    r.forEach(function (v, j) { if (v != null) m[s_(v)] = j; });
+    var miss = need.filter(function (n) { return !(n in m); });
+    if (!miss.length) return { i: i, m: m };
+    if (!best || miss.length < best.miss.length) best = { miss: miss };
+  }
+  throw new Error('This is not the "' + label + '" report. Missing columns: ' + (best ? best.miss.join(', ') : need.join(', ')));
+}
+
+function parseMain_(rows) {
+  var h = findHeader_(rows, ['Computer Name', 'Computer Serial Number', 'Computer AD Path', 'Computer MAC Address', 'Computer Current User Name', 'Computer Successful Scan Date', 'Computer IP Address', 'Computer O/S Name', 'Computer SP / Release', 'Computer Memory', 'Computer TPM State', 'Computer TPM Version'], DS_TITLE.main);
+  var m = h.m, out = [];
+  for (var j = h.i + 1; j < rows.length; j++) {
+    var r = rows[j]; if (!r) continue;
+    var n = s_(r[m['Computer Name']]); if (!n) continue;
+    out.push([n, s_(r[m['Computer Serial Number']]), s_(r[m['Computer AD Path']]), s_(r[m['Computer Current User Name']]).replace(/\s*\(locked\)\s*$/i, ''), s_(r[m['Computer O/S Name']]), s_(r[m['Computer SP / Release']]), s_(r[m['Computer MAC Address']]), s_(r[m['Computer IP Address']]), ser_(r[m['Computer Successful Scan Date']]), s_(r[m['Computer Memory']]), ('Computer Current User Display Name' in m) ? s_(r[m['Computer Current User Display Name']]) : '', s_(r[m['Computer TPM State']]), s_(r[m['Computer TPM Version']])]);
+  }
+  return out;
+}
+
+function parseHealth_(rows) {
+  var P = 'PowerShell (Disk Health Percentage) ';
+  var h = findHeader_(rows, ['Computer Name', 'Computer Serial Number', P + 'Model', P + 'Serial', P + 'Health', P + 'Temp', P + 'Letter'], DS_TITLE.health);
+  var m = h.m, out = [];
+  for (var j = h.i + 1; j < rows.length; j++) {
+    var r = rows[j]; if (!r) continue;
+    var n = s_(r[m['Computer Name']]); if (!n) continue;
+    var sn = s_(r[m[P + 'Serial']]); if (!sn) continue;
+    var pm = /\(\s*(\d+)\s*%\s*\)/.exec(s_(r[m[P + 'Health']])), tm = /(-?\d+)\s*C/i.exec(s_(r[m[P + 'Temp']]));
+    var sm = /^[A-Za-z]+/.exec(s_(r[m[P + 'Health']]));
+    out.push([n, s_(r[m[P + 'Model']]), sn, pm ? pm[1] : '', tm ? tm[1] : '', s_(r[m[P + 'Letter']]), sm ? sm[0] : '']);
+  }
+  return out;
+}
+
+function parseKeys_(rows) {
+  var h = findHeader_(rows, ['Computer Name', 'Computer O/S Architecture', 'PowerShell (Get insatlled windows key) String'], DS_TITLE.keys);
+  var m = h.m, out = [], re = /Installed Key:\s*([A-Z0-9]{5}(?:-[A-Z0-9]{5}){4})/i;
+  for (var j = h.i + 1; j < rows.length; j++) {
+    var r = rows[j]; if (!r) continue;
+    var n = s_(r[m['Computer Name']]); if (!n) continue;
+    var mk = re.exec(s_(r[m['PowerShell (Get insatlled windows key) String']]));
+    var key = mk ? mk[1].toUpperCase() : '', arch = s_(r[m['Computer O/S Architecture']]);
+    if (key || arch) out.push([n, arch, key, ('Computer Serial Number' in m) ? s_(r[m['Computer Serial Number']]) : '']);
+  }
+  return out;
+}
+
+function parseDisks_(rows) {
+  var found = false, cur = null, out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i]; if (!r) continue;
+    var a = r[0];
+    if (a === 'Computer Model') { if (String(r[6]).indexOf('SMART') !== -1) found = true; continue; }
+    if (a != null && s_(a) !== '' && r[1] == null && r[2] == null && rows[i + 1] && rows[i + 1][0] === 'Computer Model') { cur = s_(a); continue; }
+    if (cur && (r[2] != null || r[3] != null)) out.push([cur, s_(r[2]), s_(r[3]), s_(r[4]), r[5] == null ? '' : String(r[5]), s_(r[6])]);
+  }
+  if (!found) throw new Error('This is not the "' + DS_TITLE.disks + '" report. The Computer Model / SMART header was not found.');
+  return out;
+}
+
+function parseApps_(rows) {
+  var map = {}, order = [], cur = null, seen = false;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i]; if (!r) continue;
+    var a = r[0], b = r[1], c = r[2];
+    if (a == null || a === '') continue;
+    a = s_(a); if (!a) continue;
+    var nx = rows[i + 1];
+    if (b == null && c == null && nx && s_(nx[0]) === 'Name') {
+      var k = a.toLowerCase();
+      if (!map[k]) { map[k] = { c: a, d: '', a: [] }; order.push(k); }
+      cur = map[k]; seen = true; i++; continue;
+    }
+    if (a === 'Name' && String(b).indexOf('Version') !== -1) continue;
+    if (cur) {
+      cur.a.push([a, b == null ? '' : s_(b)]);
+      var d = ser_(c);
+      if (d && d > cur.d) cur.d = d;
+    }
+  }
+  if (!seen) throw new Error('This is not the "' + DS_TITLE.apps + '" report. No computer sections were found.');
+  return order.map(function (k) { return map[k]; }).filter(function (x) { return x.a.length > 0; });
+}
+
+var PARSERS = { main: parseMain_, keys: parseKeys_, disks: parseDisks_, health: parseHealth_, bitlocker: parseBitlocker_, apps: parseApps_ };
+
+function parseBitlocker_(rows) {
+  var P = 'PowerShell (Bitlocker Recovery Password) ';
+  var h = findHeader_(rows, ['Computer Name', P + 'KeyProtectorId', P + 'RecoveryPassword'], DS_TITLE.bitlocker);
+  var m = h.m, out = [];
+  for (var j = h.i + 1; j < rows.length; j++) {
+    var r = rows[j]; if (!r) continue;
+    var n = s_(r[m['Computer Name']]); if (!n) continue;
+    var id = s_(r[m[P + 'KeyProtectorId']]), pw = s_(r[m[P + 'RecoveryPassword']]);
+    if (id || pw) out.push([n, id, pw, ('Computer Current User Name' in m) ? s_(r[m['Computer Current User Name']]) : '', ('Computer Serial Number' in m) ? s_(r[m['Computer Serial Number']]) : '']);
+  }
+  return out;
+}
+
+function groupChunks_(data, size) {
+  var gm = {}, order = [];
+  data.forEach(function (r) {
+    var g = String(r[0]).toLowerCase();
+    if (!gm[g]) { gm[g] = []; order.push(g); }
+    gm[g].push(r);
+  });
+  var chunks = [], cur = [];
+  order.forEach(function (g) {
+    var rows = gm[g];
+    if (cur.length && cur.length + rows.length > size) { chunks.push(cur); cur = []; }
+    cur = cur.concat(rows);
+  });
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
+function uploadMerge_(ds, data, fileName) {
+  var chunks = [];
+  if (ds === 'main') {
+    var mm = {}, order = [];
+    data.forEach(function (r) {
+      var k = String(r[0]).toLowerCase();
+      if (!(k in mm)) order.push(k);
+      mm[k] = r;
+    });
+    var arr = order.map(function (k) { return mm[k]; });
+    for (var i = 0; i < arr.length; i += 300) chunks.push(arr.slice(i, i + 300));
+  } else {
+    chunks = groupChunks_(data, 2000);
+  }
+  for (var c = 0; c < chunks.length; c++) rpc_('dl_merge_chunk', { dataset: ds, rows: chunks[c] });
+  var fin = rpc_('dl_merge_finish', { dataset: ds, fileName: fileName });
+  return 'Total now: ' + fin.rows + ' (file rows: ' + data.length + ').';
+}
+
+function uploadHealth_(data, fileName) {
+  var chunks = groupChunks_(data, 1500);
+  var tot = { total: 0, matched: 0, no_computer: 0, unmatched: 0 };
+  for (var i = 0; i < chunks.length; i++) {
+    var r = rpc_('dl_health_chunk', { mode: 'update', first: i === 0, rows: chunks[i] });
+    tot.total += r.total; tot.matched += r.matched; tot.no_computer += r.no_computer; tot.unmatched += r.unmatched;
+  }
+  rpc_('dl_health_finish', { fileName: fileName, mode: 'update' });
+  return tot.matched + ' of ' + tot.total + ' disks matched, ' + tot.no_computer + ' skipped (computer not in Hard Disk report), ' + tot.unmatched + ' unmatched.';
+}
+
+function uploadApps_(data, fileName) {
+  var chunks = [], cur = [], cnt = 0;
+  data.forEach(function (c) {
+    if (cur.length && (cnt + c.a.length > 6000 || cur.length >= 400)) { chunks.push(cur); cur = []; cnt = 0; }
+    cur.push(c); cnt += c.a.length;
+  });
+  if (cur.length) chunks.push(cur);
+  var ad = 0, up = 0, sk = 0;
+  for (var i = 0; i < chunks.length; i++) {
+    var r = rpc_('installed_apps_merge_chunk', { computers: chunks[i] });
+    ad += r.added; up += r.updated; sk += r.skipped;
+  }
+  var fin = rpc_('installed_apps_merge_finish', { fileName: fileName });
+  return fin.computers + ' computers, ' + fin.apps + ' apps (' + ad + ' added, ' + up + ' updated' + (sk ? ', ' + sk + ' skipped as older' : '') + ').';
+}
+
+var UPLOADERS = {
+  main: function (d, f) { return uploadMerge_('main', d, f); },
+  keys: function (d, f) { return uploadMerge_('keys', d, f); },
+  disks: function (d, f) { return uploadMerge_('disks', d, f); },
+  bitlocker: function (d, f) { return uploadMerge_('bitlocker', d, f); },
+  health: uploadHealth_,
+  apps: uploadApps_
+};

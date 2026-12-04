@@ -213,6 +213,8 @@ create table if not exists public.dl_main (
   scan_date timestamp without time zone,
   memory text,
   display_name text,
+  tpm_state text,
+  tpm_version text,
   constraint dl_main_batch_id_name_lc_key UNIQUE (batch_id, name_lc),
   constraint dl_main_pkey PRIMARY KEY (id)
 );
@@ -670,6 +672,9 @@ declare
   u record;
   perms jsonb;
 begin
+  if p_username = '__autoreports__' then
+    return p_section = 'deviceLookup' and p_key in ('canUpload','visible') and exists (select 1 from public.dl_auto_config c where c.token_hash is not null and c.token_hash = encode(sha256(convert_to(coalesce(p_password,''),'utf8')),'hex'));
+  end if;
   select * into u from public.users where username = p_username and password_encoded = p_password limit 1;
   if not found then return false; end if;
   perms := case when jsonb_typeof(u.permissions_json)='string' then (u.permissions_json #>> '{}')::jsonb else u.permissions_json end;
@@ -1310,8 +1315,8 @@ begin
   select dataset into v_ds from dl_batches where id = v_batch and active = false and uploaded_by = payload->>'username';
   if v_ds is null then raise exception 'Invalid batch'; end if;
   if v_ds = 'main' then
-    insert into dl_main(batch_id, name, name_lc, serial, serial_lc, ou, usr, os_name, os_release, mac, ip, scan_date, memory, display_name)
-    select v_batch, e->>0, lower(e->>0), nullif(e->>1,''), lower(nullif(e->>1,'')), nullif(e->>2,''), nullif(e->>3,''), nullif(e->>4,''), nullif(e->>5,''), nullif(e->>6,''), nullif(e->>7,''), nullif(e->>8,'')::timestamp, nullif(e->>9,''), nullif(e->>10,'')
+    insert into dl_main(batch_id, name, name_lc, serial, serial_lc, ou, usr, os_name, os_release, mac, ip, scan_date, memory, display_name, tpm_state, tpm_version)
+    select v_batch, e->>0, lower(e->>0), nullif(e->>1,''), lower(nullif(e->>1,'')), nullif(e->>2,''), nullif(e->>3,''), nullif(e->>4,''), nullif(e->>5,''), nullif(e->>6,''), nullif(e->>7,''), nullif(e->>8,'')::timestamp, nullif(e->>9,''), nullif(e->>10,''), nullif(e->>11,''), nullif(e->>12,'')
     from jsonb_array_elements(payload->'rows') e
     on conflict (batch_id, name_lc) do nothing;
   elsif v_ds = 'keys' then
@@ -1395,7 +1400,7 @@ begin
     return jsonb_build_object('found', false);
   end if;
   return jsonb_build_object('found', true, 'in_main', v_inmain,
-    'main', jsonb_build_object('name', coalesce(m.name, case when v_hasic then ic.name end, upper(nl)), 'serial', coalesce(m.serial, v_bs, case when v_hask then k.serial end), 'ou', m.ou, 'user', coalesce(m.usr, v_bu), 'os', m.os_name, 'release', m.os_release, 'mac', m.mac, 'ip', m.ip, 'scan', m.scan_date, 'memory', m.memory, 'display_name', m.display_name),
+    'main', jsonb_build_object('name', coalesce(m.name, case when v_hasic then ic.name end, upper(nl)), 'serial', coalesce(m.serial, v_bs, case when v_hask then k.serial end), 'ou', m.ou, 'user', coalesce(m.usr, v_bu), 'os', m.os_name, 'release', m.os_release, 'mac', m.mac, 'ip', m.ip, 'scan', m.scan_date, 'memory', m.memory, 'display_name', m.display_name, 'tpm_state', m.tpm_state, 'tpm_version', m.tpm_version),
     'key', case when v_hask then jsonb_build_object('arch', k.arch, 'key', k.win_key) else null end,
     'disks', v_disks,
     'bitlocker', v_bl,
@@ -1561,7 +1566,7 @@ begin
       select distinct on (case when public._dl_good_serial(nullif(e->>1,'')) then 's:' || lower(trim(e->>1)) else 'n:' || lower(e->>0) end)
         e->>0 as name, nullif(e->>1,'') as serial, nullif(e->>2,'') as ou, nullif(e->>3,'') as usr, nullif(e->>4,'') as os_name,
         nullif(e->>5,'') as os_release, nullif(e->>6,'') as mac, nullif(e->>7,'') as ip, nullif(e->>8,'')::timestamp as scan_date,
-        nullif(e->>9,'') as memory, nullif(e->>10,'') as display_name
+        nullif(e->>9,'') as memory, nullif(e->>10,'') as display_name, nullif(e->>11,'') as tpm_state, nullif(e->>12,'') as tpm_version
       from jsonb_array_elements(payload->'rows') e
       order by case when public._dl_good_serial(nullif(e->>1,'')) then 's:' || lower(trim(e->>1)) else 'n:' || lower(e->>0) end,
                nullif(e->>8,'')::timestamp desc nulls last
@@ -1578,17 +1583,17 @@ begin
           delete from dl_main where batch_id = v_batch and name_lc = lower(r.name) and name_lc <> v_old;
         end if;
         update dl_main set name = r.name, name_lc = lower(r.name), serial = r.serial, serial_lc = lower(r.serial), ou = r.ou, usr = r.usr,
-          os_name = r.os_name, os_release = r.os_release, mac = r.mac, ip = r.ip, scan_date = r.scan_date, memory = r.memory, display_name = r.display_name
+          os_name = r.os_name, os_release = r.os_release, mac = r.mac, ip = r.ip, scan_date = r.scan_date, memory = r.memory, display_name = r.display_name, tpm_state = r.tpm_state, tpm_version = r.tpm_version
           where batch_id = v_batch and name_lc = v_old;
         delete from dl_main where batch_id = v_batch and serial_lc = lower(r.serial) and name_lc <> lower(r.name);
         perform public._dl_repoint(v_old, lower(r.name), r.name);
       else
-        insert into dl_main(batch_id, name, name_lc, serial, serial_lc, ou, usr, os_name, os_release, mac, ip, scan_date, memory, display_name)
-        values (v_batch, r.name, lower(r.name), r.serial, lower(r.serial), r.ou, r.usr, r.os_name, r.os_release, r.mac, r.ip, r.scan_date, r.memory, r.display_name)
+        insert into dl_main(batch_id, name, name_lc, serial, serial_lc, ou, usr, os_name, os_release, mac, ip, scan_date, memory, display_name, tpm_state, tpm_version)
+        values (v_batch, r.name, lower(r.name), r.serial, lower(r.serial), r.ou, r.usr, r.os_name, r.os_release, r.mac, r.ip, r.scan_date, r.memory, r.display_name, r.tpm_state, r.tpm_version)
         on conflict (batch_id, name_lc) do update set
           serial = excluded.serial, serial_lc = excluded.serial_lc, ou = excluded.ou, usr = excluded.usr,
           os_name = excluded.os_name, os_release = excluded.os_release, mac = excluded.mac, ip = excluded.ip,
-          scan_date = excluded.scan_date, memory = excluded.memory, display_name = excluded.display_name
+          scan_date = excluded.scan_date, memory = excluded.memory, display_name = excluded.display_name, tpm_state = excluded.tpm_state, tpm_version = excluded.tpm_version
         where dl_main.scan_date is null or excluded.scan_date is null or excluded.scan_date >= dl_main.scan_date;
       end if;
       v_n := v_n + 1;
@@ -3601,3 +3606,153 @@ select cron.schedule('usage-hourly-collect','55 * * * *','select public.usage_co
 
 -- ===== GRANTS =====
 grant execute on all functions in schema public to anon, authenticated;
+
+-- Auto Reports (Gmail -> Device Lookup)
+create table if not exists public.dl_auto_config (
+  id int primary key default 1 check (id = 1),
+  token_hash text,
+  token_created_at timestamptz,
+  enabled boolean not null default true,
+  check_every_min int not null default 15,
+  notify_missing boolean not null default true,
+  run_requested boolean not null default false,
+  retry_requested boolean not null default false,
+  last_seen timestamptz,
+  updated_by text,
+  updated_at timestamptz default now()
+);
+insert into public.dl_auto_config(id) values (1) on conflict do nothing;
+create table if not exists public.dl_auto_settings (
+  dataset text primary key check (dataset in ('main','keys','disks','health','bitlocker','apps')),
+  enabled boolean not null default false,
+  sender text,
+  subject_contains text,
+  filename_contains text,
+  freq text not null default 'daily' check (freq in ('daily','weekly')),
+  weekday int not null default 0 check (weekday between 0 and 6),
+  send_time text not null default '08:00',
+  grace_min int not null default 120,
+  updated_at timestamptz default now()
+);
+insert into public.dl_auto_settings(dataset) values ('main'),('keys'),('disks'),('health'),('bitlocker'),('apps') on conflict do nothing;
+create table if not exists public.dl_auto_log (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  dataset text,
+  status text,
+  ukey text,
+  subject text,
+  file_name text,
+  details text,
+  rows int
+);
+create unique index if not exists dl_auto_log_ukey_idx on public.dl_auto_log(ukey) where ukey is not null;
+alter table public.dl_auto_config enable row level security;
+alter table public.dl_auto_settings enable row level security;
+alter table public.dl_auto_log enable row level security;
+
+create or replace function public._dl_auto_agent_ok(payload jsonb) returns boolean
+language sql security definer set search_path to 'public' as $$
+  select coalesce(payload->>'username','') = '__autoreports__' and exists (select 1 from public.dl_auto_config c where c.token_hash is not null and c.token_hash = encode(sha256(convert_to(coalesce(payload->>'password',''),'utf8')),'hex'))
+$$;
+
+create or replace function public.dl_auto_get(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare c record;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canManageAuto') then raise exception 'Permission denied'; end if;
+  select * into c from dl_auto_config where id = 1;
+  return jsonb_build_object(
+    'config', jsonb_build_object('enabled', c.enabled, 'check_every_min', c.check_every_min, 'notify_missing', c.notify_missing, 'has_token', c.token_hash is not null, 'token_created_at', c.token_created_at, 'last_seen', c.last_seen, 'run_requested', c.run_requested),
+    'settings', coalesce((select jsonb_agg(to_jsonb(s) - 'updated_at' order by case s.dataset when 'main' then 1 when 'keys' then 2 when 'disks' then 3 when 'health' then 4 when 'bitlocker' then 5 else 6 end) from dl_auto_settings s), '[]'::jsonb),
+    'log', coalesce((select jsonb_agg(to_jsonb(l) - 'ukey') from (select * from dl_auto_log order by id desc limit 60) l), '[]'::jsonb));
+end $$;
+
+create or replace function public.dl_auto_save(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare s jsonb; cfg jsonb := payload->'config';
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canManageAuto') then raise exception 'Permission denied'; end if;
+  if cfg is not null then
+    update dl_auto_config set
+      enabled = coalesce((cfg->>'enabled')::boolean, enabled),
+      check_every_min = greatest(5, least(240, coalesce(nullif(cfg->>'check_every_min','')::int, check_every_min))),
+      notify_missing = coalesce((cfg->>'notify_missing')::boolean, notify_missing),
+      updated_by = payload->>'username', updated_at = now()
+    where id = 1;
+  end if;
+  for s in select * from jsonb_array_elements(coalesce(payload->'settings','[]'::jsonb)) loop
+    if coalesce(s->>'send_time','08:00') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise exception 'Invalid time for %', s->>'dataset'; end if;
+    update dl_auto_settings set
+      enabled = coalesce((s->>'enabled')::boolean, false),
+      sender = nullif(trim(coalesce(s->>'sender','')), ''),
+      subject_contains = nullif(trim(coalesce(s->>'subject_contains','')), ''),
+      filename_contains = nullif(trim(coalesce(s->>'filename_contains','')), ''),
+      freq = case when s->>'freq' = 'weekly' then 'weekly' else 'daily' end,
+      weekday = greatest(0, least(6, coalesce(nullif(s->>'weekday','')::int, 0))),
+      send_time = coalesce(nullif(s->>'send_time',''), '08:00'),
+      grace_min = greatest(0, least(1440, coalesce(nullif(s->>'grace_min','')::int, 120))),
+      updated_at = now()
+    where dataset = s->>'dataset';
+  end loop;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.dl_auto_token(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare t text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canManageAuto') then raise exception 'Permission denied'; end if;
+  update dl_auto_config set token_hash = encode(sha256(convert_to(t,'utf8')),'hex'), token_created_at = now(), updated_by = payload->>'username', updated_at = now() where id = 1;
+  return jsonb_build_object('token', t);
+end $$;
+
+create or replace function public.dl_auto_request(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canManageAuto') then raise exception 'Permission denied'; end if;
+  update dl_auto_config set run_requested = true, retry_requested = coalesce((payload->>'retry')::boolean, false), updated_at = now() where id = 1;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.dl_auto_agent_config(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare c record; r record; now_l timestamp := (now() at time zone 'Africa/Cairo'); slot_ts timestamp; v_over jsonb := '[]'::jsonb; v_counts jsonb; v_flags jsonb;
+begin
+  if not public._dl_auto_agent_ok(payload) then raise exception 'Permission denied'; end if;
+  select * into c from dl_auto_config where id = 1;
+  v_flags := jsonb_build_object('run_requested', c.run_requested, 'retry_requested', c.retry_requested);
+  update dl_auto_config set last_seen = now(), run_requested = false, retry_requested = false where id = 1;
+  select coalesce(jsonb_object_agg(dataset, row_count), '{}'::jsonb) into v_counts from dl_batches where active;
+  v_counts := v_counts || coalesce((select jsonb_build_object('apps', computers) from installed_batches where active limit 1), '{}'::jsonb);
+  if c.enabled and c.notify_missing then
+    for r in select * from dl_auto_settings where enabled and sender is not null loop
+      slot_ts := (case when r.freq = 'daily' then now_l::date else now_l::date - ((extract(dow from now_l)::int - r.weekday + 7) % 7) end) + r.send_time::time;
+      if now_l >= slot_ts + make_interval(mins => r.grace_min)
+         and (r.updated_at at time zone 'Africa/Cairo') <= slot_ts + make_interval(mins => r.grace_min)
+         and not exists (select 1 from dl_auto_log l where l.dataset = r.dataset and l.status = 'success' and (l.created_at at time zone 'Africa/Cairo') >= slot_ts)
+         and not exists (select 1 from dl_auto_log l where l.ukey = 'missing:' || r.dataset || ':' || slot_ts::text) then
+        v_over := v_over || jsonb_build_object('dataset', r.dataset, 'ukey', 'missing:' || r.dataset || ':' || slot_ts::text, 'expected', to_char(slot_ts, 'YYYY-MM-DD HH24:MI'));
+      end if;
+    end loop;
+  end if;
+  return jsonb_build_object('enabled', c.enabled, 'check_every_min', c.check_every_min, 'flags', v_flags, 'counts', v_counts, 'overdue', v_over,
+    'settings', coalesce((select jsonb_agg(to_jsonb(s) - 'updated_at') from dl_auto_settings s where s.enabled and s.sender is not null), '[]'::jsonb),
+    'done', coalesce((select jsonb_agg(ukey) from dl_auto_log where status in ('success','skipped') and created_at > now() - interval '45 days' and ukey is not null), '[]'::jsonb));
+end $$;
+
+create or replace function public.dl_auto_agent_log(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+declare v_title text; v_ds text := payload->>'dataset'; v_st text := payload->>'status';
+begin
+  if not public._dl_auto_agent_ok(payload) then raise exception 'Permission denied'; end if;
+  insert into dl_auto_log(dataset, status, ukey, subject, file_name, details, rows)
+  values (v_ds, v_st, nullif(payload->>'ukey',''), left(payload->>'subject', 300), left(payload->>'fileName', 300), left(payload->>'details', 4000), nullif(payload->>'rows','')::int)
+  on conflict (ukey) where ukey is not null do nothing;
+  if coalesce((payload->>'notify')::boolean, false) then
+    v_title := case v_st when 'success' then 'Auto Report uploaded' when 'missing' then 'Auto Report not received' else 'Auto Report FAILED' end;
+    insert into logs ("timestamp","user",action,details)
+    values ((now() at time zone 'Africa/Cairo'), 'Auto Reports', v_title || ' - ' || v_ds, left(coalesce(payload->>'details',''), 1500));
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;

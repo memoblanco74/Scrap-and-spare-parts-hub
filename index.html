@@ -5154,7 +5154,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
           <div id="dlUploadBox" style="display:none; margin-top:14px;">
             <details>
               <summary style="cursor:pointer; font-weight:600;"><i class="fa-solid fa-database" style="color:var(--primary-accent-color);"></i> Data Reports</summary>
-              <div id="dlUploadList" style="margin-top:8px;"></div>
+              <div id="dlRepTabs" style="display:none; gap:8px; margin:10px 0 4px;"><button type="button" class="custom-btn" id="dlRepTabManual" data-t="manual"><i class="fa-solid fa-file-arrow-up"></i> Manual</button><button type="button" class="custom-btn" id="dlRepTabAuto" data-t="auto"><i class="fa-solid fa-robot"></i> Auto</button></div><div id="dlUploadList" style="margin-top:8px;"></div><div id="dlAutoPane" style="display:none; margin-top:10px;"></div>
             </details>
           </div>
           <div id="dlProgress" style="display:none; margin-top:12px;">
@@ -6572,7 +6572,7 @@ async function handleLogout() {
 function setAsViewOnly(){appContainer.classList.add('view-only');userInfoDiv.style.display='none';loginButton.style.display='block';document.querySelectorAll('.tab-button').forEach(tabButton=>{tabButton.style.setProperty('display','none','important')});const dashboardTabButton=document.querySelector('.tab-button[data-tab="dashboard"]');if(dashboardTabButton){dashboardTabButton.style.setProperty('display','flex','important');dashboardTabButton.style.setProperty('pointer-events','auto','important');dashboardTabButton.style.setProperty('opacity','1','important');dashboardTabButton.style.setProperty('cursor','pointer','important')}showTab('dashboard',true);}
 function applyPermissions(){if(!currentUser){setAsViewOnly();return}appContainer.classList.remove('view-only');loginButton.style.display='none';userInfoDiv.style.display='flex';userEmailDisplay.textContent=currentUser.email;const perms=currentUser.permissions;document.querySelectorAll('[data-permission]').forEach(el=>{const permKey=el.dataset.permission;const keys=permKey.split('_');let hasPermission=false;if(keys.length===2&&perms[keys[0]]&&typeof perms[keys[0]][keys[1]]!=='undefined'){hasPermission=perms[keys[0]][keys[1]]}el.style.display='';el.style.pointerEvents='';el.style.opacity='';el.style.cursor='';if(hasPermission){if(el.parentElement.classList.contains('buttons-group')||el.classList.contains('tab-button')){el.style.display='flex'}else{el.style.display=''}}else{el.style.display='none'}});if(document.getElementById('existingGroupsContainer'))displayExistingGroups();}
 function readPermissionsFromForm(form){const formData=new FormData(form);const perms=getDefaultPermissions(false);for(const pageName in perms){for(const permName in perms[pageName]){const key=`${pageName}_${permName}`;if(formData.has(key))perms[pageName][permName]=true}}perms.dashboard.visible=true;return perms}
-const permissionLabelsMap={dashboard:{label:'Dashboard',visible:'View Page',manageCompatibility:'Manage Compatibility',canBackup:'Full DB Export'},dataManagement:{label:'Data Management',visible:'View Page',canImport:'Can Import',canExport:'Can Export',canDelete:'Can Delete'},addEditLaptop:{label:'Add/Edit Laptop',visible:'View Page'},spareParts:{label:'Spare Parts',visible:'View Page',canAdd:'Can Add/Edit',canUse:'Can Use',canDeduct:'Can Deduct',canDelete:'Can Delete',canRollback:'Can Rollback Transfer',canRollbackUsage:'Can Rollback Usage',canLock:'Can Lock/Unlock Cards',canUseLocked:'Can Use Locked Cards',canSetLocation:'Can Edit Site Location',canEditUsage:'Can Edit Usage Records'},incidents:{label:'Incidents',visible:'View Page'},logs:{label:'Logs',visible:'View Page',canClear:'Can Clear'},manageUsers:{label:'Manage Users',visible:'View Page'},liveUsers:{label:'Live Users',visible:'View Page',canTerminate:'Can Terminate Sessions'},warrantySheet:{label:'Warranty Sheet (Data Reports)',canManage:'Upload / Update sheet + Missing disks report'},qrSystem:{label:'QR System',access:'Access QR Scanner'},notifications:{label:'Notifications',receive:'Receive Log Notifications'},session:{label:'Session',keepAlive:'Stay Logged In (no idle logout)'},scanner:{label:'Serial Scanner',canSetOcrKey:'Set OCR Key'},emailRecipients:{label:'Email Recipients',canEdit:'Edit Email Recipients / CC'},itWorkspace:{label:'IT Workspace',visible:'View Page'},deviceLookup:{label:'Device Lookup',visible:'View Page',canUpload:'Can Upload Reports',canViewBitlocker:'Can View BitLocker Keys'},warrantyCheck:{label:'Warranty Records (inside Device Lookup)',canAdd:'Devices: Can Add',canEdit:'Devices: Can Edit',canDelete:'Devices: Can Delete',canAddVendor:'Vendors: Can Add',canEditVendor:'Vendors: Can Edit',canDeleteVendor:'Vendors: Can Delete'},printers:{label:'Printers',visible:'View Page',canAdd:'Can Add',canEdit:'Can Edit',canDelete:'Can Delete'},warrantyWidget:{label:'Warranty Widget (Dashboard)',visible:'View Widget'},maintenanceCentre:{label:'Maintenance Centre',visible:'View Page',canEditPrices:'Can Edit Price List',canManageRecords:'Can Manage Records (manual entries, re-price)',canExport:'Can Export Report'}};
+const permissionLabelsMap={dashboard:{label:'Dashboard',visible:'View Page',manageCompatibility:'Manage Compatibility',canBackup:'Full DB Export'},dataManagement:{label:'Data Management',visible:'View Page',canImport:'Can Import',canExport:'Can Export',canDelete:'Can Delete'},addEditLaptop:{label:'Add/Edit Laptop',visible:'View Page'},spareParts:{label:'Spare Parts',visible:'View Page',canAdd:'Can Add/Edit',canUse:'Can Use',canDeduct:'Can Deduct',canDelete:'Can Delete',canRollback:'Can Rollback Transfer',canRollbackUsage:'Can Rollback Usage',canLock:'Can Lock/Unlock Cards',canUseLocked:'Can Use Locked Cards',canSetLocation:'Can Edit Site Location',canEditUsage:'Can Edit Usage Records'},incidents:{label:'Incidents',visible:'View Page'},logs:{label:'Logs',visible:'View Page',canClear:'Can Clear'},manageUsers:{label:'Manage Users',visible:'View Page'},liveUsers:{label:'Live Users',visible:'View Page',canTerminate:'Can Terminate Sessions'},warrantySheet:{label:'Warranty Sheet (Data Reports)',canManage:'Upload / Update sheet + Missing disks report'},qrSystem:{label:'QR System',access:'Access QR Scanner'},notifications:{label:'Notifications',receive:'Receive Log Notifications'},session:{label:'Session',keepAlive:'Stay Logged In (no idle logout)'},scanner:{label:'Serial Scanner',canSetOcrKey:'Set OCR Key'},emailRecipients:{label:'Email Recipients',canEdit:'Edit Email Recipients / CC'},itWorkspace:{label:'IT Workspace',visible:'View Page'},deviceLookup:{label:'Device Lookup',visible:'View Page',canUpload:'Can Upload Reports',canViewBitlocker:'Can View BitLocker Keys',canManageAuto:'Can Manage Auto Reports'},warrantyCheck:{label:'Warranty Records (inside Device Lookup)',canAdd:'Devices: Can Add',canEdit:'Devices: Can Edit',canDelete:'Devices: Can Delete',canAddVendor:'Vendors: Can Add',canEditVendor:'Vendors: Can Edit',canDeleteVendor:'Vendors: Can Delete'},printers:{label:'Printers',visible:'View Page',canAdd:'Can Add',canEdit:'Can Edit',canDelete:'Can Delete'},warrantyWidget:{label:'Warranty Widget (Dashboard)',visible:'View Widget'},maintenanceCentre:{label:'Maintenance Centre',visible:'View Page',canEditPrices:'Can Edit Price List',canManageRecords:'Can Manage Records (manual entries, re-price)',canExport:'Can Export Report'}};
 function renderPermissionsAccessReport(){
     const container=document.getElementById('permissionsAccessReportContainer');
     if(!container)return;
@@ -10311,7 +10311,7 @@ window.addEventListener('load',function(){setTimeout(function(){var go=function(
 var $=function(i){return document.getElementById(i)};
 var inp=$('dlSearchInput'),sug=$('dlSuggestions'),res=$('dlResult'),appsCard=$('dlAppsCard'),prog=$('dlProgress'),pt=$('dlProgressText'),pb=$('dlProgressBar'),upList=$('dlUploadList');
 if(!inp)return;
-var seq=0,tm=null,uploading=false,info={};
+var seq=0,tm=null,uploading=false,info={},autoOn=false,autoState=null;
 var DS=[{k:'main',t:'All Xceed Computers main report',i:'fa-desktop'},{k:'keys',t:'Windows 10 installed key',i:'fa-key'},{k:'disks',t:'Hard Disk serial number reports',i:'fa-hard-drive'},{k:'health',t:'Disk Health Percentage (CrystalDiskInfo)',i:'fa-heartbeat'},{k:'bitlocker',t:'BitLocker Recovery Password report',i:'fa-lock'},{k:'apps',t:'All Installed Applications',i:'fa-boxes-stacked'},{k:'warranty',t:'Warranty sheet',i:'fa-shield-alt'}];
 function cr(){var u=currentUser&&users[currentUser.email];return u&&u.password?{username:u.email,password:u.password}:null}
 function can(k){var p=currentUser&&currentUser.permissions&&currentUser.permissions.deviceLookup;return !!(p&&p[k])}
@@ -10323,7 +10323,7 @@ function hideSug(){sug.style.display='none';sug.innerHTML=''}
 function stText(k){var d=info[k];if(!d)return 'No report uploaded yet.';if(k==='health')return d.rows+' disks with health data - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by;if(k==='warranty')return d.rows+' records - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by;var n=k==='apps'?(d.rows+' computers, '+d.apps+' apps'):(k==='disks'||k==='bitlocker')?(d.computers!=null?(d.computers+' computers, '+d.rows+(k==='disks'?' disks':' keys')):(d.rows+' rows')):(d.rows+' computers');return n+' - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by}
 function renderUploads(){
 if(!upList)return;
-var boxEl=$('dlUploadBox');if(boxEl)boxEl.style.display=(can('canUpload')||canW())?'':'none';
+var boxEl=$('dlUploadBox');if(boxEl)boxEl.style.display=(can('canUpload')||canW()||can('canManageAuto'))?'':'none';var tabsEl=$('dlRepTabs');if(tabsEl)tabsEl.style.display=can('canManageAuto')?'flex':'none';if(!can('canManageAuto')&&autoOn){autoOn=false;setRepTab()}
 upList.innerHTML=DS.filter(function(x){return x.k==='warranty'?canW():can('canUpload')}).map(function(x){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--input-border-color);"><div style="min-width:0;flex:1 1 220px;"><div style="font-weight:600;"><i class="fa-solid '+x.i+'" style="color:var(--primary-accent-color);margin-right:6px;"></i>'+escapeHtml(x.t)+'</div><div id="dlSt_'+x.k+'" style="font-size:.82em;color:var(--secondary-color);margin-top:2px;">'+escapeHtml(stText(x.k))+'</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><label class="import-button custom-btn dl-up-btn" for="dlFile_'+x.k+'"><i class="fa-solid fa-file-arrow-up"></i> Upload</label><label class="import-button custom-btn dl-up-btn" for="dlUpd_'+x.k+'" title="Update existing data without deleting anything. Matches devices by Serial (name can change) and keeps the latest scan"><i class="fa-solid fa-arrows-rotate"></i> Update</label></div><input type="file" id="dlFile_'+x.k+'" data-ds="'+x.k+'" accept=".xlsx,.xls" style="display:none"><input type="file" id="dlUpd_'+x.k+'" data-ds="'+x.k+'" data-mode="update" accept=".xlsx,.xls" style="display:none"></div>'}).join('')+(!canW()?'':'<div style="padding:14px 0 4px;"><div style="font-weight:700;margin-bottom:8px;"><i class="fa-solid fa-clipboard-list" style="color:var(--primary-accent-color);margin-right:6px;"></i>Reports</div><button type="button" class="import-button custom-btn dl-up-btn dl-rep-btn" id="dlMissingDisksBtn" title="Disks found in the Hard Disk report whose serial is not in the Warranty sheet"><i class="fa-solid fa-file-arrow-down"></i><span>Missing disk serials<small>Not in Warranty sheet \u00b7 Excel</small></span><b class="dl-rep-badge" id="dlMissingBadge" style="visibility:hidden">0</b></button></div>');try{mdBadge()}catch(e){}
 }
 async function loadInfo(){
@@ -10387,6 +10387,7 @@ h+=sec('fa-id-card','Identity',cell('Computer Name',escapeHtml(dash(m.name)))+ce
 h+=sec('fa-user','User',cell('User',escapeHtml(dash(String(m.user||'').replace(/\s*\(locked\)\s*$/i,''))))+cell('Display Name',escapeHtml(dash(m.display_name))));
 h+=sec('fa-microchip','System',cell('Windows',escapeHtml(dash(m.os)))+cell('SP / Release',escapeHtml(dash(m.release)))+cell('O/S Architecture',escapeHtml(dash(k.arch)))+cell('RAM',escapeHtml(dash(m.memory)))+cell('Activation Key',k.key?'<div style="display:flex;align-items:center;gap:8px;"><span style="user-select:all;min-width:0;word-break:break-all;">'+escapeHtml(k.key)+'</span><button type="button" class="custom-btn dl-copy" data-v="'+escapeHtml(k.key)+'" title="Copy" style="padding:2px 8px;flex:0 0 auto;"><i class="fa-regular fa-copy"></i></button></div>':'-',true));
 h+=sec('fa-network-wired','Network & Scan',cell('MAC',escapeHtml(dash(m.mac)))+cell('IP Address',escapeHtml(dash(m.ip)))+cell('Last Scanned',escapeHtml(fd(m.scan))));
+h+=sec('fa-shield-halved','Security',cell('TPM State',escapeHtml(dash(m.tpm_state)))+cell('TPM Version',escapeHtml(dash(m.tpm_version))));
 h+='</div>';
 h+='<h4 style="margin:18px 0 8px;"><i class="fa-solid fa-hard-drive" style="color:var(--primary-accent-color);"></i> Disks</h4>';
 if(d.disks&&d.disks.length){
@@ -10437,7 +10438,7 @@ var h=hdrIdx(rows,['Computer Name','Computer Serial Number','Computer AD Path','
 if(!h)throw new Error('This is not the "All Xceed Computers main report" file.');
 var m=h.m,out=[];
 for(var j=h.i+1;j<rows.length;j++){var r=rows[j];if(!r)continue;var n=s(r[m['Computer Name']]);if(!n)continue;
-out.push([n,s(r[m['Computer Serial Number']]),s(r[m['Computer AD Path']]),s(r[m['Computer Current User Name']]).replace(/\s*\(locked\)\s*$/i,''),s(r[m['Computer O/S Name']]),s(r[m['Computer SP / Release']]),s(r[m['Computer MAC Address']]),s(r[m['Computer IP Address']]),ser(r[m['Computer Successful Scan Date']]),s(r[m['Computer Memory']]),('Computer Current User Display Name' in m)?s(r[m['Computer Current User Display Name']]):''])}
+out.push([n,s(r[m['Computer Serial Number']]),s(r[m['Computer AD Path']]),s(r[m['Computer Current User Name']]).replace(/\s*\(locked\)\s*$/i,''),s(r[m['Computer O/S Name']]),s(r[m['Computer SP / Release']]),s(r[m['Computer MAC Address']]),s(r[m['Computer IP Address']]),ser(r[m['Computer Successful Scan Date']]),s(r[m['Computer Memory']]),('Computer Current User Display Name' in m)?s(r[m['Computer Current User Display Name']]):'',('Computer TPM State' in m)?s(r[m['Computer TPM State']]):'',('Computer TPM Version' in m)?s(r[m['Computer TPM Version']]):''])}
 return out}
 function parseHealth(rows){
 var h=hdrIdx(rows,['Computer Name','Computer Serial Number','PowerShell (Disk Health Percentage) Model','PowerShell (Disk Health Percentage) Serial','PowerShell (Disk Health Percentage) Health','PowerShell (Disk Health Percentage) Temp','PowerShell (Disk Health Percentage) Letter']);
@@ -10658,7 +10659,7 @@ var isApps=k==='apps';
 if(upd){
 var uc=[],ucur=[],ucnt=0;
 if(isApps){data.forEach(function(c){if(ucur.length&&(ucnt+c.a.length>6000||ucur.length>=400)){uc.push(ucur);ucur=[];ucnt=0}ucur.push(c);ucnt+=c.a.length});if(ucur.length)uc.push(ucur)}
-else if(k==='main'){var mm=new Map();data.forEach(function(r){mm.set(String(r[0]).toLowerCase(),r)});var ma=Array.from(mm.values());for(var mi=0;mi<ma.length;mi+=SIZE[k])uc.push(ma.slice(mi,mi+SIZE[k]))}
+else if(k==='main'){var mm=new Map();data.forEach(function(r){mm.set(String(r[0]).toLowerCase(),r)});var ma=Array.from(mm.values());for(var mi=0;mi<ma.length;mi+=300)uc.push(ma.slice(mi,mi+300))}
 else{var gm=new Map();data.forEach(function(r){var g=String(r[0]).toLowerCase();if(!gm.has(g))gm.set(g,[]);gm.get(g).push(r)});gm.forEach(function(g){if(ucur.length&&ucur.length+g.length>SIZE[k]){uc.push(ucur);ucur=[]}ucur=ucur.concat(g)});if(ucur.length)uc.push(ucur)}
 var ad=0,up=0,sk=0;
 for(var ui=0;ui<uc.length;ui++){
@@ -10695,6 +10696,75 @@ setTimeout(function(){prog.style.display='none'},1500)
 }catch(e){showNotification(e.message||'Upload failed','error');setProg('Failed: '+(e.message||'error')+(upd?' (some rows may already be updated - run Update again to complete)':' (previous data is unchanged)'),0)}
 finally{uploading=false;document.querySelectorAll('.dl-up-btn').forEach(function(b){b.style.opacity='';b.style.pointerEvents=''});document.querySelectorAll('#dlUploadList input[type=file]').forEach(function(i){i.value=''})}
 }
+
+var autoPane=$('dlAutoPane');
+var WDN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+var AIS='width:100%;box-sizing:border-box;padding:8px 10px;border-radius:6px;border:1px solid var(--input-border-color);background:var(--input-bg-color);color:var(--text-color);';
+function setRepTab(){
+var a=$('dlRepTabAuto'),m=$('dlRepTabManual');
+if(upList)upList.style.display=autoOn?'none':'';
+if(autoPane)autoPane.style.display=autoOn?'':'none';
+if(a){a.style.background=autoOn?'var(--primary-accent-color)':'';a.style.color=autoOn?'#fff':''}
+if(m){m.style.background=autoOn?'':'var(--primary-accent-color)';m.style.color=autoOn?'':'#fff'}}
+function agoTxt(v){if(!v)return 'never';var d=(Date.now()-new Date(v).getTime())/60000;if(d<1)return 'just now';if(d<60)return Math.round(d)+' min ago';if(d<1440)return Math.round(d/60)+' h ago';return Math.round(d/1440)+' d ago'}
+function aPill(st){var c=st==='success'?'var(--success-color)':st==='failed'?'var(--danger-color,#e5484d)':st==='missing'?'#f59e0b':'var(--secondary-color)';return '<span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:.78em;font-weight:700;color:'+c+';border:1px solid '+c+';">'+escapeHtml(st)+'</span>'}
+function dsTitle(k){var d=DS.filter(function(x){return x.k===k})[0];return d?d.t:k}
+function renderAuto(){
+if(!autoState||!autoPane)return;
+var c=autoState.config,seen=c.last_seen?(Date.now()-new Date(c.last_seen).getTime())/60000:null;
+var alive=seen!=null&&seen<=Math.max(c.check_every_min,5)+12;
+var h='<div style="border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--secondary-bg-color);">';
+h+='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;"><div style="font-weight:700;"><i class="fa-solid fa-circle" style="font-size:.7em;color:'+(alive?'var(--success-color)':'var(--danger-color,#e5484d)')+';"></i> Gmail script: '+(c.has_token?(alive?'running':'not responding'):'not connected')+'<span style="font-weight:400;color:var(--secondary-color);font-size:.85em;"> - last check '+escapeHtml(agoTxt(c.last_seen))+'</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="custom-btn" data-act="token"><i class="fa-solid fa-key"></i> '+(c.has_token?'New token':'Create token')+'</button><button type="button" class="custom-btn" data-act="run"><i class="fa-solid fa-play"></i> Run now</button><button type="button" class="custom-btn" data-act="retry"><i class="fa-solid fa-rotate-right"></i> Retry failed</button></div></div>';
+h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 16px;margin-top:12px;align-items:end;"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="dlAutoOn"'+(c.enabled?' checked':'')+'> Auto upload enabled</label><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="dlAutoMiss"'+(c.notify_missing?' checked':'')+'> Alert if a report is late</label><label>Check emails every<select id="dlAutoEvery" style="'+AIS+'">'+[5,10,15,30,60,120].map(function(n){return '<option value="'+n+'"'+(n===c.check_every_min?' selected':'')+'>'+n+' min</option>'}).join('')+'</select></label></div></div>';
+autoState.settings.forEach(function(r){
+h+='<div class="dl-auto-card" data-ds="'+r.dataset+'" style="margin-top:12px;border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--secondary-bg-color);">';
+h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;"><i class="fa-solid '+(DS.filter(function(x){return x.k===r.dataset})[0]||{}).i+'" style="color:var(--primary-accent-color);margin-right:6px;"></i>'+escapeHtml(dsTitle(r.dataset))+'</div><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-f="enabled"'+(r.enabled?' checked':'')+'> Enabled</label></div>';
+h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;">';
+h+='<label>Sender email<input type="text" data-f="sender" value="'+escapeHtml(r.sender||'')+'" placeholder="reports@company.com" style="'+AIS+'"></label>';
+h+='<label>Subject contains<input type="text" data-f="subject_contains" value="'+escapeHtml(r.subject_contains||'')+'" placeholder="optional" style="'+AIS+'"></label>';
+h+='<label>File name contains<input type="text" data-f="filename_contains" value="'+escapeHtml(r.filename_contains||'')+'" placeholder="optional" style="'+AIS+'"></label>';
+h+='<label>Arrives<select data-f="freq" style="'+AIS+'"><option value="daily"'+(r.freq==='daily'?' selected':'')+'>Every day</option><option value="weekly"'+(r.freq==='weekly'?' selected':'')+'>Every week</option></select></label>';
+h+='<label>Day (weekly)<select data-f="weekday" style="'+AIS+'">'+WDN.map(function(n,i){return '<option value="'+i+'"'+(i===r.weekday?' selected':'')+'>'+n+'</option>'}).join('')+'</select></label>';
+h+='<label>Expected time (Cairo)<input type="time" data-f="send_time" value="'+escapeHtml(r.send_time||'08:00')+'" style="'+AIS+'"></label>';
+h+='<label>Alert after (min late)<input type="number" min="0" max="1440" data-f="grace_min" value="'+r.grace_min+'" style="'+AIS+'"></label>';
+h+='</div></div>'});
+h+='<div style="margin-top:14px;"><button type="button" class="custom-btn" data-act="save" style="background-color:var(--success-color);color:#fff;"><i class="fa-solid fa-floppy-disk"></i> Save settings</button></div>';
+h+='<h4 style="margin:20px 0 8px;"><i class="fa-solid fa-clock-rotate-left" style="color:var(--primary-accent-color);"></i> Recent activity</h4>';
+if(autoState.log.length){h+='<div style="border:1px solid var(--border-color);border-radius:12px;overflow:hidden;">'+autoState.log.map(function(l,i){return '<div data-act="logrow" data-i="'+i+'" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--border-color);cursor:pointer;"><span style="font-size:.8em;color:var(--secondary-color);min-width:120px;">'+escapeHtml(new Date(l.created_at).toLocaleString('en-GB',{timeZone:'Africa/Cairo',hour12:false}).slice(0,17))+'</span>'+aPill(l.status)+'<span style="font-weight:600;">'+escapeHtml(dsTitle(l.dataset))+'</span><span style="flex:1 1 200px;min-width:0;color:var(--secondary-color);font-size:.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escapeHtml(l.details||'')+'</span></div>'}).join('')+'</div>'}
+else h+='<div style="color:var(--secondary-color);">No activity yet.</div>';
+autoPane.innerHTML=h}
+async function loadAuto(){
+if(!autoPane)return;
+autoPane.innerHTML='<div style="color:var(--secondary-color);padding:10px;">Loading...</div>';
+try{autoState=await rpc('dl_auto_get');renderAuto()}catch(e){autoPane.innerHTML='<div style="color:var(--danger-color,#e5484d);padding:10px;">'+escapeHtml(e.message||'Failed to load')+'</div>'}}
+function collectAuto(){
+var cfg={enabled:$('dlAutoOn').checked,notify_missing:$('dlAutoMiss').checked,check_every_min:Number($('dlAutoEvery').value)};
+var st=Array.from(autoPane.querySelectorAll('.dl-auto-card')).map(function(card){var o={dataset:card.dataset.ds};card.querySelectorAll('[data-f]').forEach(function(el){o[el.dataset.f]=el.type==='checkbox'?el.checked:el.value});return o});
+return{config:cfg,settings:st}}
+async function autoSave(){
+var d=collectAuto();
+for(var i=0;i<d.settings.length;i++){var x=d.settings[i];if(x.enabled&&!String(x.sender||'').trim())return showNotification(dsTitle(x.dataset)+': sender email is required when enabled.','error');if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.send_time||''))return showNotification(dsTitle(x.dataset)+': expected time is invalid.','error')}
+await rpc('dl_auto_save',d);
+showNotification('Auto report settings saved.','success');
+await loadAuto()}
+if(autoPane)autoPane.addEventListener('click',async function(e){
+var b=e.target.closest&&e.target.closest('[data-act]');if(!b)return;
+var a=b.dataset.act;
+try{
+if(a==='save')await autoSave();
+else if(a==='run'){await autoSave();await rpc('dl_auto_request',{retry:false});showNotification('Run requested. The script picks it up within 5 minutes.','success')}
+else if(a==='retry'){await rpc('dl_auto_request',{retry:true});showNotification('Retry requested. Failed emails will be processed again within 5 minutes.','success')}
+else if(a==='token'){
+var go=await Swal.fire({title:'Create a new token?',text:'The Gmail script must be updated with the new token. The old token stops working immediately.',icon:'warning',showCancelButton:true,confirmButtonText:'Create'});
+if(!go.isConfirmed)return;
+var t=await rpc('dl_auto_token');
+await Swal.fire({title:'Script token',icon:'success',html:'<div style="text-align:left;">Copy it now into Apps Script > Project Settings > Script properties as <b>AUTO_TOKEN</b>. It will not be shown again.<input type="text" readonly id="dlTokBox" value="'+escapeHtml(t.token)+'" style="width:100%;box-sizing:border-box;margin-top:10px;padding:8px;font-family:monospace;" onclick="this.select()"></div>',confirmButtonText:'Done'});
+await loadAuto()}
+else if(a==='logrow'){var l=autoState.log[Number(b.dataset.i)];if(!l)return;Swal.fire({title:dsTitle(l.dataset)+' - '+l.status,html:'<div style="text-align:left;white-space:pre-wrap;word-break:break-word;font-size:.9em;">'+escapeHtml([l.details,l.subject?'Subject: '+l.subject:'',l.file_name?'File: '+l.file_name:'',l.rows!=null?'Rows: '+l.rows:''].filter(Boolean).join('\n\n'))+'</div>'})}
+}catch(er){showNotification(er.message||'Failed','error')}});
+var repTabs=$('dlRepTabs');
+if(repTabs)repTabs.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-t]');if(!b)return;autoOn=b.dataset.t==='auto';setRepTab();if(autoOn)loadAuto()});
+setRepTab();
 upList.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#dlMissingDisksBtn');if(b)missingDisksReport(b)});
 upList.addEventListener('change',function(e){var t=e.target;if(!t||t.type!=='file')return;var f=t.files&&t.files[0];if(!f||uploading)return;if(!(t.dataset.ds==='warranty'?canW():can('canUpload'))){showNotification('Permission denied.','error');t.value='';return}upload(t.dataset.ds,f,t.dataset.mode==='update')});
 renderUploads();
@@ -11205,7 +11275,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261202213756';
+var APP_VERSION='20261204112250';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
