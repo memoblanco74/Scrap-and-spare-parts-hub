@@ -3801,3 +3801,11 @@ begin
   select coalesce(jsonb_agg(i),'[]'::jsonb) into v_del from unnest(v_ids) i where not exists (select 1 from jsonb_array_elements(v_rows) e where (e->>'id')::bigint = i);
   return jsonb_build_object('head', v_head, 'full', false, 'rows', v_rows, 'deleted', v_del);
 end $$;
+
+create or replace function public.dl_auto_results(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewAutoReports') then raise exception 'Permission denied'; end if;
+  return jsonb_build_object('log', coalesce((select jsonb_agg(to_jsonb(l) - 'ukey') from (select * from dl_auto_log order by id desc limit 60) l), '[]'::jsonb));
+end $$;
+grant execute on function public.dl_auto_results(jsonb) to anon, authenticated;
