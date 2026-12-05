@@ -4416,6 +4416,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <button id="pwaInstallBtn" class="custom-btn" style="display:none; background-color:#6f42c1; color:white;" title="Install App">
     <i class="fa-solid fa-download"></i> Install App
 </button>
+        <button id="arBellBtn" class="custom-btn" style="display:none;position:relative;background-color:#0ea5e9;color:#fff;" title="Auto report results"><i class="fa-solid fa-inbox"></i> <span>Reports</span><span id="arBellDot" style="display:none;position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700;"></span></button>
         <button id="pushBtn" class="custom-btn" style="display:none; background-color:#f59e0b; color:#111;" title="Admin notifications">
     <i class="fa-solid fa-bell"></i> <span id="pushBtnText">Notifications</span>
 </button>
@@ -10267,6 +10268,40 @@ window.dailyVerify=async function(){if(window.__syncMode!=='delta'||!currentUser
 setTimeout(function(){window.dailyVerify()},20000);setInterval(function(){window.dailyVerify()},3600000);
 })();
 (function(){
+var btn=document.getElementById('arBellBtn'),dot=document.getElementById('arBellDot');if(!btn)return;
+var items=[],loading=false,lastFetch=0;
+function allowed(){var p=currentUser&&currentUser.permissions&&currentUser.permissions.deviceLookup;return !!(p&&p.canManageAuto)}
+function key(){return 'arSeen:'+(currentUser?currentUser.email:'')}
+function seen(){try{return +localStorage.getItem(key())||0}catch(e){return 0}}
+function setSeen(v){try{localStorage.setItem(key(),String(v))}catch(e){}}
+function unseen(){var s=seen();return items.filter(function(x){return x.id>s&&x.status!=='skipped'}).length}
+function paint(){var n=unseen();dot.style.display=n?'block':'none';dot.textContent=n>99?'99+':String(n)}
+async function load(force){
+if(!allowed()||loading||(!force&&Date.now()-lastFetch<60000))return;loading=true;
+try{var u=users[currentUser.email];var r=await supabaseClient.rpc('dl_auto_get',{payload:{username:currentUser.email,password:u&&u.password}});if(!r.error&&r.data&&Array.isArray(r.data.log)){items=r.data.log;lastFetch=Date.now();paint()}}catch(e){}finally{loading=false}
+}
+function sync(){var ok=allowed();btn.style.display=ok?'':'none';if(ok&&!lastFetch)load(true);if(!ok){items=[];lastFetch=0}}
+function when(t){var d=new Date(t);return d.toLocaleDateString([], {day:'2-digit',month:'short'})+' '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+var DS={main:'Main',keys:'Keys',disks:'Disks',health:'Health',bitlocker:'BitLocker',installed_apps:'Installed Apps'};
+var ST={success:['Uploaded','#1f9d6b','fa-circle-check'],failed:['Failed','#e5484d','fa-circle-xmark'],missing:['Not received','#ea7a00','fa-triangle-exclamation'],skipped:['Skipped','#6b7280','fa-forward']};
+function esc(x){return typeof escapeHtml==='function'?escapeHtml(String(x==null?'':x)):String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function open(){
+var s=seen();var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px';
+var bx=document.createElement('div');bx.style.cssText='background:var(--card-bg,#fff);color:var(--text-color,#111);border-radius:12px;width:min(640px,100%);max-height:80vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.35)';
+var rows=items.length?items.map(function(x){var m=ST[x.status]||[x.status,'#6b7280','fa-circle-info'];var nw=x.id>s&&x.status!=='skipped';return '<div style="padding:10px 14px;border-bottom:1px solid rgba(128,128,128,.2);'+(nw?'background:rgba(14,165,233,.08);':'')+'"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><b style="color:'+m[1]+'"><i class="fa-solid '+m[2]+'"></i> '+esc(m[0])+' · '+esc(DS[x.dataset]||x.dataset)+(x.rows!=null&&x.status==='success'?' · '+x.rows+' rows':'')+'</b><small style="opacity:.7">'+esc(when(x.created_at))+'</small></div>'+(x.details?'<div style="font-size:.88em;margin-top:4px;white-space:pre-wrap;word-break:break-word;opacity:.9">'+esc(x.details)+'</div>':'')+(x.file_name?'<div style="font-size:.8em;opacity:.6;margin-top:2px">'+esc(x.file_name)+'</div>':'')+'</div>'}).join(''):'<div style="padding:24px;text-align:center;opacity:.7">No auto report activity yet.</div>';
+bx.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid rgba(128,128,128,.25)"><b><i class="fa-solid fa-inbox"></i> Auto report results</b><span><button type="button" id="arRef" class="custom-btn" style="padding:4px 10px;margin-right:6px"><i class="fa-solid fa-rotate-right"></i></button><button type="button" id="arX" class="custom-btn" style="padding:4px 10px"><i class="fa-solid fa-xmark"></i></button></span></div><div style="overflow:auto">'+rows+'</div>';
+ov.appendChild(bx);document.body.appendChild(ov);
+function close(){ov.remove()}
+ov.addEventListener('click',function(e){if(e.target===ov)close()});bx.querySelector('#arX').onclick=close;
+bx.querySelector('#arRef').onclick=async function(){await load(true);close();open()};
+var mx=items.reduce(function(a,x){return Math.max(a,x.id)},0);if(mx>s){setSeen(mx);paint()}
+}
+btn.addEventListener('click',async function(){await load(true);open()});
+setInterval(sync,3000);
+setInterval(function(){if(!document.hidden&&allowed())load(false)},600000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&allowed())load(false)});
+})();
+(function(){
 var tm=null,busy=false;
 async function check(force){
 if(busy||!currentUser||(document.hidden&&!force))return;
@@ -11312,7 +11347,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261205051500';
+var APP_VERSION='20261205163900';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -11783,10 +11818,16 @@ function loadHist(){if(!isAdmin())return;try{supabaseClient.rpc('get_presence_ev
 function dt(t){var d=new Date(t);return d.toLocaleDateString([], {day:'2-digit',month:'short'})+' '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
 function evRow(k,email,device,page,when){return '<div class="lu-ev '+k+'"><i class="fa-solid '+(k==='in'?'fa-right-to-bracket':(k==='nav'?'fa-arrow-right':'fa-right-from-bracket'))+'"></i><span>'+escapeHtml(email)+' '+(k==='in'?'connected':(k==='nav'?'opened <b>'+escapeHtml(page||'-')+'</b>':'disconnected'))+(device&&k!=='nav'?' ('+escapeHtml(device)+')':'')+'</span><time>'+escapeHtml(when)+'</time></div>'}
 function navEv(email,device,page){events.unshift({k:'nav',email:email||'?',device:device||'',page:page||'-',t:Date.now()});if(events.length>80)events.pop()}
+var pend={};
 function note(k,list){
   (list||[]).forEach(function(p){
     var e={k:k,email:p.email||'?',device:p.device||'',t:Date.now()};events.unshift(e);if(events.length>80)events.pop();
-    var n=$('luNotify');if(ready&&isAdmin()&&n&&n.checked&&typeof showNotification==='function'&&p.email&&(!currentUser||p.email!==currentUser.email||k==='out'))showNotification(p.email+(k==='in'?' connected':' disconnected'),k==='in'?'success':'info')
+    var n=$('luNotify');if(ready&&isAdmin()&&n&&n.checked&&typeof showNotification==='function'&&p.email&&(!currentUser||p.email!==currentUser.email||k==='out')){
+      var em=p.email,tmr=pend[em];
+      if(k==='out'){if(tmr)clearTimeout(tmr);pend[em]=setTimeout(function(){delete pend[em];showNotification(em+' disconnected','info')},30000)}
+      else if(tmr){clearTimeout(tmr);delete pend[em]}
+      else showNotification(em+' connected','success')
+    }
   })}
 function start(){
   if(killed||ch||!currentUser||!supabaseClient)return;
