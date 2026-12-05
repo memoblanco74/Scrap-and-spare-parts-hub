@@ -11309,7 +11309,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261205021437';
+var APP_VERSION='20261205030748';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -11858,6 +11858,24 @@ document.addEventListener('mouseout',function(e){if(cur&&(!e.relatedTarget||!cur
 ['mousedown','scroll','keydown','wheel','touchstart'].forEach(function(ev){window.addEventListener(ev,hide,true)});
 })();
 (function(){
+if(typeof permissionLabelsMap==='undefined')return;
+var cf=document.getElementById('userManagementForm'),ef=document.getElementById('editUserForm');
+var grid=cf&&cf.querySelector('.perm-grid'),box=document.getElementById('permissions-grid-container');
+Object.keys(permissionLabelsMap).forEach(function(sec){
+var m=permissionLabelsMap[sec];
+Object.keys(m).forEach(function(k){
+if(k==='label')return;
+var nm=sec+'_'+k,id=nm.replace(/_/g,'-').toLowerCase();
+if(grid&&!cf.querySelector('input[name="'+nm+'"]')){
+var d=document.createElement('div');d.className='perm-toggle-item';
+d.innerHTML='<label for="new-x-'+id+'">'+m.label+': '+m[k]+'</label><label class="switch"><input type="checkbox" name="'+nm+'" id="new-x-'+id+'"><span class="slider-sm"></span></label>';
+grid.appendChild(d)}
+if(box&&ef&&!ef.querySelector('input[name="'+nm+'"]')){
+var s2=document.createElement('div');s2.className='permission-section';
+s2.innerHTML='<h4>'+m.label+'</h4><div class="permission-item"><input type="checkbox" name="'+nm+'" id="edit-x-'+id+'"><label for="edit-x-'+id+'">'+m[k]+'</label></div>';
+box.appendChild(s2)}})})
+})();
+(function(){
 var PAGES=[
 {t:'Dashboard',i:'fa-chart-line',s:[['dashboard','Dashboard'],['warrantyWidget','Warranty Widget']]},
 {t:'Data Management',i:'fa-database',s:[['dataManagement','Data Management'],['addEditLaptop','Add / Edit Laptop']]},
@@ -11940,24 +11958,6 @@ function load(){try{var v=localStorage.getItem(key());if(v!==null)n.checked=v===
 n.addEventListener('change',function(){try{localStorage.setItem(key(),n.checked?'1':'0')}catch(e){}});
 load();
 var lastK='';setInterval(function(){var k=key();if(k!==lastK){lastK=k;load()}},1500)
-})();
-(function(){
-if(typeof permissionLabelsMap==='undefined')return;
-var cf=document.getElementById('userManagementForm'),ef=document.getElementById('editUserForm');
-var grid=cf&&cf.querySelector('.perm-grid'),box=document.getElementById('permissions-grid-container');
-Object.keys(permissionLabelsMap).forEach(function(sec){
-var m=permissionLabelsMap[sec];
-Object.keys(m).forEach(function(k){
-if(k==='label')return;
-var nm=sec+'_'+k,id=nm.replace(/_/g,'-').toLowerCase();
-if(grid&&!cf.querySelector('input[name="'+nm+'"]')){
-var d=document.createElement('div');d.className='perm-toggle-item';
-d.innerHTML='<label for="new-x-'+id+'">'+m.label+': '+m[k]+'</label><label class="switch"><input type="checkbox" name="'+nm+'" id="new-x-'+id+'"><span class="slider-sm"></span></label>';
-grid.appendChild(d)}
-if(box&&ef&&!ef.querySelector('input[name="'+nm+'"]')){
-var s2=document.createElement('div');s2.className='permission-section';
-s2.innerHTML='<h4>'+m.label+'</h4><div class="permission-item"><input type="checkbox" name="'+nm+'" id="edit-x-'+id+'"><label for="edit-x-'+id+'">'+m[k]+'</label></div>';
-box.appendChild(s2)}})})
 })();
 (function(){
 var hov=null;
