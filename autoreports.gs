@@ -74,21 +74,58 @@ function logRemote_(o) {
   }
 }
 
+var IDLE_POLL_MIN = 30;
+var PRE_WINDOW_MIN = 5;
+
+function cairoNow_() {
+  var d = new Date();
+  var dow = Number(Utilities.formatDate(d, 'Africa/Cairo', 'u')) % 7;
+  var hm = Utilities.formatDate(d, 'Africa/Cairo', 'HH:mm').split(':');
+  return { dow: dow, mins: Number(hm[0]) * 60 + Number(hm[1]), date: Utilities.formatDate(d, 'Africa/Cairo', 'yyyy-MM-dd') };
+}
+
+function windowSlot_(s, now, windowMin) {
+  var p = String(s.send_time || '08:00').split(':');
+  var t = Number(p[0]) * 60 + Number(p[1]);
+  var diff = (now.mins - t + 1440) % 1440;
+  var pre = diff >= 1440 - PRE_WINDOW_MIN;
+  if (!pre && diff > windowMin) return null;
+  var day = pre ? (now.dow + 1) % 7 : now.dow;
+  if (s.freq === 'weekly' && Number(s.weekday) !== day) return null;
+  return (pre ? 'next:' : '') + now.date + ' ' + s.send_time;
+}
+
 function autoReportsTick() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return;
   var started = Date.now();
   try {
-    var conf = rpc_('dl_auto_agent_config', {});
-    if (!conf || !conf.enabled) return;
     var props = PropertiesService.getScriptProperties();
+    var cache = null;
+    try { cache = JSON.parse(props.getProperty('CONF_CACHE') || 'null'); } catch (e) {}
+    var now = cairoNow_();
+    var windowMin = cache && cache.window ? cache.window : 15;
+    var inWin = {};
+    if (cache && cache.enabled) {
+      (cache.settings || []).forEach(function (s) {
+        var slot = windowSlot_(s, now, windowMin);
+        if (slot && props.getProperty('OK_' + s.dataset) !== slot) inWin[s.dataset] = slot;
+      });
+    }
+    var lastPoll = cache ? Number(cache.at || 0) : 0;
+    var due = !cache || Date.now() - lastPoll >= IDLE_POLL_MIN * 60000 - 30000 || Object.keys(inWin).length > 0;
+    if (!due) return;
+
+    var conf = rpc_('dl_auto_agent_config', {});
+    props.setProperty('CONF_CACHE', JSON.stringify({ at: Date.now(), enabled: !!(conf && conf.enabled), window: (conf && conf.check_every_min) || 15, settings: (conf && conf.settings) || [] }));
+    if (!conf || !conf.enabled) return;
     var forced = conf.flags && conf.flags.run_requested;
     if (conf.flags && conf.flags.retry_requested) props.setProperty('FAILED_IDS', '{}');
-    var lastRun = Number(props.getProperty('LAST_RUN') || 0);
-    if (!forced && Date.now() - lastRun < (conf.check_every_min || 15) * 60000 - 30000) return;
-    props.setProperty('LAST_RUN', String(Date.now()));
 
+    windowMin = conf.check_every_min || 15;
+    var overdueSet = {};
     (conf.overdue || []).forEach(function (o) {
+      overdueSet[o.dataset] = true;
       logRemote_({
         dataset: o.dataset, status: 'missing', ukey: o.ukey, notify: true,
         details: DS_TITLE[o.dataset] + ' was expected at ' + o.expected + ' (Cairo time) but no matching email has been processed yet.'
@@ -99,13 +136,21 @@ function autoReportsTick() {
     (conf.done || []).forEach(function (k) { done[k] = true; });
     var settings = {};
     (conf.settings || []).forEach(function (s) { settings[s.dataset] = s; });
+    var slots = {};
+    Object.keys(settings).forEach(function (ds) {
+      var sl = windowSlot_(settings[ds], now, windowMin);
+      if (sl) slots[ds] = sl;
+    });
 
     DS_ORDER.forEach(function (ds) {
       var s = settings[ds];
       if (!s) return;
+      if (!forced && !slots[ds] && !overdueSet[ds]) return;
+      if (!forced && slots[ds] && props.getProperty('OK_' + ds) === slots[ds]) return;
       if (Date.now() - started > MAX_RUN_MS) return;
       try {
-        processDataset_(ds, s, done, conf.counts || {});
+        var ok = processDataset_(ds, s, done, conf.counts || {});
+        if (ok && slots[ds]) props.setProperty('OK_' + ds, slots[ds]);
       } catch (e) {
         logRemote_({ dataset: ds, status: 'failed', notify: true, details: 'Unexpected error while checking email for ' + DS_TITLE[ds] + ': ' + (e && e.message ? e.message : e) });
       }
@@ -116,7 +161,7 @@ function autoReportsTick() {
 }
 
 function runNow() {
-  PropertiesService.getScriptProperties().deleteProperty('LAST_RUN');
+  PropertiesService.getScriptProperties().deleteProperty('CONF_CACHE');
   autoReportsTick();
 }
 
@@ -154,7 +199,7 @@ function findCandidates_(ds, s, done) {
 
 function processDataset_(ds, s, done, counts) {
   var cands = findCandidates_(ds, s, done);
-  if (!cands.length) return;
+  if (!cands.length) return false;
   var newest = cands[cands.length - 1];
   cands.slice(0, -1).forEach(function (c) {
     logRemote_({ dataset: ds, status: 'skipped', ukey: c.key, subject: c.subject, fileName: c.att.getName(), details: 'Skipped: a newer email with the same report was available.', notify: false });
@@ -175,6 +220,7 @@ function processDataset_(ds, s, done, counts) {
     stage = 'uploading';
     var res = UPLOADERS[ds](data, fileName);
     logRemote_({ dataset: ds, status: 'success', ukey: newest.key, subject: newest.subject, fileName: fileName, rows: size, notify: true, details: DS_TITLE[ds] + ' updated successfully. ' + res + ' ' + info });
+    return true;
   } catch (e) {
     var failed = getFailed_();
     failed[newest.key] = Date.now();
@@ -184,6 +230,7 @@ function processDataset_(ds, s, done, counts) {
       dataset: ds, status: 'failed', ukey: 'failed:' + newest.key, subject: newest.subject, fileName: fileName, notify: true,
       details: 'Update of ' + DS_TITLE[ds] + ' STOPPED while ' + stage + '. Reason: ' + (e && e.message ? e.message : e) + '.' + partial + ' ' + info
     });
+    return true;
   }
 }
 
