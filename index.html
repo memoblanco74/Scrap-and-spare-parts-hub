@@ -6063,7 +6063,7 @@ function setupRealtimeSubscriptions() {
 
 ['serialNumber','usePartSN','usePartDestSN','usePartSnInput','deductPartSn'].forEach(id=>{const el=document.getElementById(id);if(el){el.style.textTransform='uppercase';el.addEventListener('input',function(){const s=this.selectionStart,e=this.selectionEnd;this.value=this.value.toUpperCase();this.setSelectionRange(s,e);});}});
 // أضف هذه الدالة في بداية قسم الـ script، بعد تعريف supabaseClient
-window.__skipLive=function(){if(window.__syncMode!=='delta'||!window.__rtOk||!window.realtimeChannel||window.__dataFailed||window.__dataStale||!window.__dataLoadedAt)return false;var t=Math.max(window.__dataLoadedAt||0,window.__liveAt||0);if(Date.now()-t<300000)return true;window.__liveAt=Date.now();return false};
+window.__skipLive=function(){if(window.__syncMode!=='delta'||!window.__rtOk||!window.realtimeChannel||window.__dataFailed||window.__dataStale||!window.__dataLoadedAt)return false;var t=Math.max(window.__dataLoadedAt||0,window.__liveAt||0);if(Date.now()-t<60000)return true;window.__liveAt=Date.now();return false};
 async function refreshDashboardLive(){if(window.__skipLive())return;try{const [u,p]=await Promise.all([fetchAllFromSupabase('usagehistory'),fetchAllFromSupabase('spareparts')]);if(u&&u.length)allUsageHistory=u.map(x=>({...x,partId:x.part_id,partSN:x.part_sn,sourceBrand:x.source_brand,sourceModel:x.source_model,sourceSN:x.source_sn,destBrand:x.dest_brand,destModel:x.dest_model,destSN:x.dest_sn,upgradePlan:x.upgrade_plan}));if(p&&p.length){allSpareParts=p.map(x=>({...x,reservedFor:x.reserved_for,purchaseOrder:x.purchase_order}));allSpareParts.sort((a,b)=>new Date(b.date)-new Date(a.date))}}catch(e){console.error(e)}await refreshLaptopsLive()}
 async function refreshLaptopsLive(){if(window.__skipLive())return;try{const rows=await fetchAllFromSupabase('laptops');if(!rows||!rows.length)return;allLaptops=rows.map(l=>({...l,mb:l.m_b,rams:(typeof l.rams_json==='string')?JSON.parse(l.rams_json||"[]"):(l.rams_json||[])}));allLaptops.sort((a,b)=>b.id-a.id)}catch(e){console.error(e)}}
 var SYNC_TABLES={laptops:1,spareparts:1,groups:1,logs:1,usagehistory:1,deducthistory:1,downgrade:1,part_repairs:1,printers:1};
@@ -6092,7 +6092,7 @@ async function syncLoad(t){
             var rq=db.transaction('tables','readonly').objectStore('tables').get(t);
             rq.onsuccess=function(){
                 var v=rq.result;
-                if(v&&v.v===1&&Array.isArray(v.rows)&&v.seq!=null){var m=new Map();v.rows.forEach(function(r){m.set(r.id,r)});SYNC.mem[t]={seq:v.seq,fullAt:v.fullAt,rows:m};res(SYNC.mem[t])}
+                if(v&&v.v===2&&Array.isArray(v.rows)&&v.seq!=null){var m=new Map();v.rows.forEach(function(r){m.set(r.id,r)});SYNC.mem[t]={seq:v.seq,fullAt:v.fullAt,rows:m};res(SYNC.mem[t])}
                 else res(null)
             };
             rq.onerror=function(){res(null)};
@@ -6105,7 +6105,7 @@ function syncSave(t){
         try{
             var c=SYNC.mem[t],db=await syncIdb();
             if(!c||!db)return;
-            db.transaction('tables','readwrite').objectStore('tables').put({v:1,seq:c.seq,fullAt:c.fullAt,rows:Array.from(c.rows.values())},t);
+            db.transaction('tables','readwrite').objectStore('tables').put({v:2,seq:c.seq,fullAt:c.fullAt,rows:Array.from(c.rows.values())},t);
         }catch(e){}
     },1500);
 }
@@ -6141,7 +6141,7 @@ async function deltaGet(t){
     var c=await syncLoad(t);
     var needFull=!c||(Date.now()-(c.fullAt||0)>2592000000);
     if(!needFull){
-        var r=await supabaseClient.rpc('delta_pull',{p_tbl:t,p_since:c.seq});
+        var r=await supabaseClient.rpc('delta_pull2',{p_tbl:t,p_since:c.seq});
         if(r.error)throw new Error(r.error.message);
         var d=r.data;
         if(!d||d.full)needFull=true;
@@ -6153,7 +6153,7 @@ async function deltaGet(t){
         }
     }
     if(needFull){
-        var h=await supabaseClient.rpc('delta_head');
+        var h=await supabaseClient.rpc('delta_head2');
         if(h.error)throw new Error(h.error.message);
         var rows=await fetchFullFromSupabase(t,true);
         var m=new Map();rows.forEach(function(row){m.set(row.id,row)});
@@ -6190,6 +6190,7 @@ async function verifyTable(t,full){
         }
         var u=(typeof users!=='undefined'&&users[currentUser.email])||{};
         await supabaseClient.rpc('delta_verify_report',{payload:{username:currentUser.email,password:u.password,tbl:t,full:full.length,delta:delta.length,missing:res.missing,extra:res.extra,differ:res.differ}});
+        return res;
     }catch(e){console.warn('verify failed',t,e&&e.message)}
 }
 async function fetchAllFromSupabase(tableName) {
@@ -10261,7 +10262,9 @@ refreshAllDataAndViews=function(){if(inflight)return inflight;window.__dataFaile
 window.__onRtRecovered=function(){var g=window.__rtLostAt?Date.now()-window.__rtLostAt:0;window.__rtLostAt=0;if(currentUser&&window.__dataLoadedAt){var pr=refreshAllDataAndViews();if(g>60000&&pr&&pr.then)pr.then(function(){if(!window.__dataFailed)showNotification('Connection restored. Data refreshed.','success')})}};
 window.ensureFreshData=function(){if(inflight)return inflight;var ok=window.__dataLoadedAt&&!window.__dataFailed&&!window.__dataStale&&window.__rtOk&&window.realtimeChannel&&!window.isIdleDisconnected&&(Date.now()-window.__dataLoadedAt<300000);if(ok)return Promise.resolve(false);return refreshAllDataAndViews()};
 window.afterLoginData=function(){return window.ensureFreshData().then(function(r){if(r===false&&currentUser&&currentUser.permissions.warrantyWidget&&currentUser.permissions.warrantyWidget.visible)loadWarrantyWidget()})};
-var hid=0;document.addEventListener('visibilitychange',function(){if(document.hidden)hid=Date.now();else if(hid&&Date.now()-hid>120000)window.__dataStale=true});
+var hid=0,lastRes=0;document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}if(hid&&Date.now()-hid>15000)window.__dataStale=true;if(currentUser&&window.__dataLoadedAt&&window.__syncMode==='delta'&&Date.now()-lastRes>10000){lastRes=Date.now();refreshAllDataAndViews()}});
+window.dailyVerify=async function(){if(window.__syncMode!=='delta'||!currentUser||SYNC.off)return;var k='dvAt:'+currentUser.email,last=0;try{last=+localStorage.getItem(k)||0}catch(e){}if(Date.now()-last<86400000)return;try{localStorage.setItem(k,String(Date.now()))}catch(e){}try{var full=await fetchFullFromSupabase('spareparts',true);var res=await verifyTable('spareparts',full);if(res&&(res.missing||res.extra||res.differ)){await refreshAllDataAndViews()}}catch(e){}};
+setTimeout(function(){window.dailyVerify()},20000);setInterval(function(){window.dailyVerify()},3600000);
 })();
 (function(){
 var tm=null,busy=false;
@@ -11309,7 +11312,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261205030748';
+var APP_VERSION='20261205051500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}

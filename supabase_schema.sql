@@ -3774,3 +3774,30 @@ begin
   values ((now() at time zone 'Africa/Cairo'), payload->>'username', 'Delete Logs', n || ' selected log entries were deleted.');
   return jsonb_build_object('deleted', n);
 end $$;
+
+alter table public.change_log add column if not exists xid xid8 not null default pg_current_xact_id();
+create index if not exists change_log_tbl_xid_idx on public.change_log (tbl, xid);
+
+create or replace function public.delta_head2() returns bigint
+language sql stable set search_path to 'public' as $$
+  select pg_snapshot_xmin(pg_current_snapshot())::text::bigint
+$$;
+
+create or replace function public.delta_pull2(p_tbl text, p_since bigint) returns jsonb
+language plpgsql set search_path to 'public' as $$
+declare v_x xid8 := pg_snapshot_xmin(pg_current_snapshot()); v_head bigint; v_pruned bigint; v_min xid8; v_ids bigint[]; v_rows jsonb; v_del jsonb;
+begin
+  v_head := v_x::text::bigint;
+  if p_tbl not in ('laptops','spareparts','groups','logs','usagehistory','deducthistory','downgrade','part_repairs','printers') then raise exception 'Unknown table'; end if;
+  select pruned_upto into v_pruned from cl_meta where id = 1;
+  select min(xid) into v_min from change_log;
+  if p_since is null or p_since > v_head or (coalesce(v_pruned,0) > 0 and v_min is not null and p_since < v_min::text::bigint) then
+    return jsonb_build_object('head', v_head, 'full', true);
+  end if;
+  select array_agg(distinct row_id) into v_ids from change_log where tbl = p_tbl and xid >= p_since::text::xid8 and xid < v_x;
+  if v_ids is null then return jsonb_build_object('head', v_head, 'full', false, 'rows', '[]'::jsonb, 'deleted', '[]'::jsonb); end if;
+  if array_length(v_ids,1) > 3000 then return jsonb_build_object('head', v_head, 'full', true); end if;
+  execute format('select coalesce(jsonb_agg(to_jsonb(t)),''[]''::jsonb) from public.%I t where t.id = any($1)', p_tbl) using v_ids into v_rows;
+  select coalesce(jsonb_agg(i),'[]'::jsonb) into v_del from unnest(v_ids) i where not exists (select 1 from jsonb_array_elements(v_rows) e where (e->>'id')::bigint = i);
+  return jsonb_build_object('head', v_head, 'full', false, 'rows', v_rows, 'deleted', v_del);
+end $$;
