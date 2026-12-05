@@ -6481,7 +6481,7 @@ async function refreshAllDataAndViews() {
         showNotification("Failed to load data directly from database.", "error");
     }
 }
-function renderDataStatus(state,quiet){var d=document.getElementById('dbStatus');if(!d)return;window.__dsState=state;var bar,chip='';if(state==='load'){bar='<div class="ds-bar"></div>'}else if(state==='ok'){bar='<div class="ds-bar ds-done"></div>';if(!quiet)chip='<div class="ds-chip ok"><i class="fa-solid fa-circle-check"></i> Data loaded</div>'}else{bar='<div class="ds-bar ds-fail"></div>';chip='<div class="ds-chip err"><i class="fa-solid fa-triangle-exclamation"></i> Couldn\'t load data<button type="button" class="ds-retry"><i class="fa-solid fa-sync-alt"></i> Retry</button></div>'}d.innerHTML='<div class="ds-track">'+bar+'</div>'+chip;d.className='db-status show syncing-mode ds-'+state}
+function renderDataStatus(state,quiet){var d=document.getElementById('dbStatus');if(!d)return;window.__dsState=state;var bar,chip='';if(state==='load'){bar='<div class="ds-bar"></div>'}else if(state==='ok'){bar='<div class="ds-bar ds-done"></div>';}else{bar='<div class="ds-bar ds-fail"></div>';chip='<div class="ds-chip err"><i class="fa-solid fa-triangle-exclamation"></i> Couldn\'t load data<button type="button" class="ds-retry"><i class="fa-solid fa-sync-alt"></i> Retry</button></div>'}d.innerHTML='<div class="ds-track">'+bar+'</div>'+chip;d.className='db-status show syncing-mode ds-'+state}
 window.dsRestore=function(){if(window.__dsState)renderDataStatus(window.__dsState,true)};
 function displayDbStatus(message,type){dbStatusDiv.innerHTML=`<i class="fa-solid ${type==='success'?'fa-check-circle':'fa-times-circle'}"></i> <span>${message}</span>`;dbStatusDiv.className='db-status '+type;dbStatusDiv.classList.add('show');clearTimeout(window.__dsT);window.__dsT=setTimeout(()=>{dbStatusDiv.classList.remove('show');window.dsRestore()},4000)}
 function clearSessionCreds(){sessionStorage.removeItem('loggedInUser');sessionStorage.removeItem('loggedInCred');try{localStorage.removeItem('keptUser');localStorage.removeItem('keptCred')}catch(e){}}
@@ -11352,7 +11352,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261205183000';
+var APP_VERSION='20261205204500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
