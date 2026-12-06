@@ -3953,3 +3953,29 @@ begin
   end if;
   return jsonb_build_object('id', v_id);
 end $function$;
+
+CREATE OR REPLACE FUNCTION public._mc_pid(p_comp text, p_dbrand text, p_dmodel text)
+ RETURNS bigint
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select public.mc_match(p_comp, '', '', coalesce(nullif(trim(coalesce(p_dbrand,'')),''), split_part(trim(coalesce(p_dmodel,'')),' ',1)), p_dmodel)
+$function$;
+
+CREATE OR REPLACE FUNCTION public.mc_price_preview(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_pid bigint; v_p mc_prices%rowtype;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'visible') then raise exception 'Permission denied'; end if;
+  v_pid := public._mc_pid(payload->>'component', payload->>'device_brand', payload->>'device_model');
+  if v_pid is null then return jsonb_build_object('found', false); end if;
+  select * into v_p from mc_prices where id = v_pid;
+  return jsonb_build_object('found', true, 'id', v_p.id, 'vendor', v_p.vendor_price, 'repair', v_p.internal_cost, 'replace', v_p.replace_cost, 'label', nullif(trim(concat_ws(' ', v_p.brand, v_p.model)),''));
+end $function$;
+
+grant execute on function public.mc_price_preview(jsonb) to anon, authenticated;
