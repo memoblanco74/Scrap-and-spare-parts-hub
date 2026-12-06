@@ -4000,6 +4000,7 @@ begin
   end if;
   if not v_keep then
     if v_fx not in ('repair','replace') then raise exception 'Action must be Repair or Replace'; end if;
+    if v_dt = '' then raise exception 'Device model is empty. Check the serial number: it was not found in the company assets.'; end if;
     v_ac := initcap(v_fx);
     v_pid := public._mc_pid(v_c, payload->>'device_brand', coalesce(nullif(trim(coalesce(payload->>'device_model','')),''), v_dt));
     v_v := 0; v_i := 0;
