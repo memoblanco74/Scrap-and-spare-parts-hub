@@ -3809,3 +3809,147 @@ begin
   return jsonb_build_object('log', coalesce((select jsonb_agg(to_jsonb(l) - 'ukey') from (select * from dl_auto_log order by id desc limit 60) l), '[]'::jsonb));
 end $$;
 grant execute on function public.dl_auto_results(jsonb) to anon, authenticated;
+
+alter table public.mc_prices add column if not exists replace_cost numeric;
+alter table public.mc_manual add column if not exists fix_type text;
+
+CREATE OR REPLACE FUNCTION public.mc_price_save(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_act text := trim(coalesce(payload->>'action','')); v_id bigint := nullif(payload->>'id','')::bigint; v_type text := trim(coalesce(payload->>'type','')); v_vendor numeric := coalesce(nullif(payload->>'vendor','')::numeric, 0); v_int numeric := coalesce(nullif(payload->>'internal','')::numeric, 0); v_rep numeric := nullif(payload->>'replace','')::numeric;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'canEditPrices') then raise exception 'Permission denied'; end if;
+  if v_type = '' then raise exception 'Item type is required'; end if;
+  if v_vendor < 0 or v_int < 0 or coalesce(v_rep,0) < 0 then raise exception 'Prices cannot be negative'; end if;
+  begin
+    if v_id is null then
+      insert into mc_prices(type, brand, model, vendor_price, internal_cost, replace_cost, notes, updated_by, action)
+        values (v_type, trim(coalesce(payload->>'brand','')), trim(coalesce(payload->>'model','')), v_vendor, v_int, v_rep, nullif(trim(coalesce(payload->>'notes','')),''), payload->>'username', v_act) returning id into v_id;
+    else
+      update mc_prices set type = v_type, brand = trim(coalesce(payload->>'brand','')), model = trim(coalesce(payload->>'model','')), vendor_price = v_vendor, internal_cost = v_int, replace_cost = v_rep,
+        notes = nullif(trim(coalesce(payload->>'notes','')),''), updated_at = now(), updated_by = payload->>'username', action = v_act where id = v_id;
+      if not found then raise exception 'Item not found'; end if;
+    end if;
+  exception when unique_violation then raise exception 'This item (type, brand and model) already exists';
+  end;
+  return jsonb_build_object('id', v_id);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.mc_prices_list(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'visible') then raise exception 'Permission denied'; end if;
+  return jsonb_build_object(
+    'prices', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'type', type, 'brand', brand, 'model', model, 'vendor', vendor_price, 'internal', internal_cost, 'replace', replace_cost, 'notes', notes, 'at', updated_at, 'by', updated_by, 'action', action) order by lower(type), lower(brand), lower(model)) from mc_prices), '[]'::jsonb),
+    'types', coalesce((select jsonb_agg(z.t order by z.t) from (select trim(type) as t from usagehistory where trim(coalesce(type,'')) <> '' union select trim(type) from spareparts where trim(coalesce(type,'')) <> '' union select trim(type) from mc_prices where action = '') z), '[]'::jsonb));
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.mc_usage_ai()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare pid bigint; pr record;
+begin
+  begin
+    pid := public.mc_match(new.type, new.brand, new.model, new.dest_brand, new.dest_model);
+    if pid is not null then
+      select * into pr from public.mc_prices where id = pid;
+      insert into public.mc_costs(usage_id, price_id, vendor_price, internal_cost, priced_by, source)
+        values (new.id, pid, pr.vendor_price, coalesce(pr.replace_cost, pr.internal_cost), 'auto', 'auto') on conflict (usage_id) do nothing;
+    end if;
+  exception when others then null;
+  end;
+  return new;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.mc_price_unpriced(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare d1 timestamp := coalesce(nullif(payload->>'from','')::timestamp, '1900-01-01'); n int; rem int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'canManageRecords') then raise exception 'Permission denied'; end if;
+  with ins as (
+    insert into mc_costs(usage_id, price_id, vendor_price, internal_cost, priced_by, source)
+    select h.id, p.id, p.vendor_price, coalesce(p.replace_cost, p.internal_cost), payload->>'username', 'backfill'
+    from usagehistory h cross join lateral (select * from mc_prices where id = mc_match(h.type, h.brand, h.model, h.dest_brand, h.dest_model)) p
+    where h.date >= d1 and trim(coalesce(h.incident,'')) <> '' and not exists (select 1 from mc_costs c where c.usage_id = h.id)
+    returning 1)
+  select count(*) into n from ins;
+  select count(*) into rem from usagehistory h where trim(coalesce(h.incident,'')) <> '' and not exists (select 1 from mc_costs c where c.usage_id = h.id);
+  return jsonb_build_object('priced', n, 'remaining', rem);
+end $function$;
+
+alter table public.mc_manual add column if not exists price_id bigint;
+update public.mc_prices set replace_cost = internal_cost where replace_cost is null;
+update public.mc_prices set internal_cost = 0, action = '' where true;
+
+CREATE OR REPLACE FUNCTION public.mc_manual_list(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'visible') then raise exception 'Permission denied'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'date', to_char(date,'YYYY-MM-DD"T"HH24:MI'), 'incident', incident, 'device_type', device_type, 'serial', serial, 'component', component, 'details', details, 'condition', part_condition, 'technician', technician, 'qty', qty, 'vendor', vendor_price, 'internal', internal_cost, 'fix', fix_type, 'price_id', price_id) order by date desc) from mc_manual), '[]'::jsonb);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.mc_manual_save(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_id bigint := nullif(payload->>'id','')::bigint; v_d timestamp := coalesce(nullif(payload->>'date','')::timestamp, now()::timestamp); v_c text := trim(coalesce(payload->>'component','')); v_q int := greatest(coalesce(nullif(payload->>'qty','')::int, 1), 1);
+        v_v numeric; v_i numeric; v_ac text := trim(coalesce(payload->>'condition','')); v_fx text := lower(trim(coalesce(payload->>'condition',''))); v_pid bigint := nullif(payload->>'price_id','')::bigint; v_old mc_manual%rowtype; v_keep boolean := false; v_p mc_prices%rowtype;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'canManageRecords') then raise exception 'Permission denied'; end if;
+  if v_c = '' then raise exception 'Component / issue is required'; end if;
+  if v_id is not null then
+    select * into v_old from mc_manual where id = v_id;
+    if not found then raise exception 'Record not found'; end if;
+    if lower(trim(coalesce(v_old.component,''))) = lower(v_c) and lower(trim(coalesce(v_old.part_condition,''))) = v_fx and coalesce(v_old.price_id,0) = coalesce(v_pid,0) then
+      v_v := v_old.vendor_price; v_i := v_old.internal_cost; v_keep := true;
+    end if;
+  end if;
+  if not v_keep then
+    if v_fx not in ('repair','replace') then raise exception 'Action must be Repair or Replace'; end if;
+    v_ac := initcap(v_fx);
+    if v_pid is not null then
+      select * into v_p from mc_prices p where p.id = v_pid and lower(trim(p.type)) = lower(v_c);
+      if not found then raise exception 'Selected price item does not match this component'; end if;
+    else
+      select * into v_p from mc_prices p where lower(trim(p.type)) = lower(v_c) and p.brand = '' and p.model = '' limit 1;
+      if not found then raise exception 'Choose the price item (brand / model) for this component'; end if;
+      v_pid := v_p.id;
+    end if;
+    v_v := v_p.vendor_price;
+    if v_fx = 'repair' then v_i := v_p.internal_cost; else v_i := v_p.replace_cost; end if;
+    if v_i is null then raise exception 'No % price is set for this item in the Price List.', v_fx; end if;
+  else
+    v_ac := nullif(v_ac,'');
+  end if;
+  if v_v < 0 or v_i < 0 then raise exception 'Prices cannot be negative'; end if;
+  if v_id is null then
+    insert into mc_manual(date, incident, device_type, serial, component, details, part_condition, technician, qty, vendor_price, internal_cost, created_by, fix_type, price_id)
+      values (v_d, nullif(trim(coalesce(payload->>'incident','')),''), nullif(trim(coalesce(payload->>'device_type','')),''), nullif(trim(coalesce(payload->>'serial','')),''), v_c, nullif(trim(coalesce(payload->>'details','')),''),
+              v_ac, nullif(trim(coalesce(payload->>'technician','')),''), v_q, v_v, v_i, payload->>'username', case when v_fx in ('repair','replace') then v_fx end, v_pid) returning id into v_id;
+  else
+    update mc_manual set date = v_d, incident = nullif(trim(coalesce(payload->>'incident','')),''), device_type = nullif(trim(coalesce(payload->>'device_type','')),''), serial = nullif(trim(coalesce(payload->>'serial','')),''),
+      component = v_c, details = nullif(trim(coalesce(payload->>'details','')),''), part_condition = case when v_keep then v_old.part_condition else v_ac end, technician = nullif(trim(coalesce(payload->>'technician','')),''),
+      qty = v_q, vendor_price = v_v, internal_cost = v_i, fix_type = case when v_keep then v_old.fix_type else v_fx end, price_id = case when v_keep then v_old.price_id else v_pid end where id = v_id;
+  end if;
+  return jsonb_build_object('id', v_id);
+end $function$;
