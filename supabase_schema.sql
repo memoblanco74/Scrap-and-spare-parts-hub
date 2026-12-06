@@ -3979,3 +3979,46 @@ begin
 end $function$;
 
 grant execute on function public.mc_price_preview(jsonb) to anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.mc_manual_save(payload jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_id bigint := nullif(payload->>'id','')::bigint; v_d timestamp := coalesce(nullif(payload->>'date','')::timestamp, now()::timestamp); v_c text := trim(coalesce(payload->>'component','')); v_q int := greatest(coalesce(nullif(payload->>'qty','')::int, 1), 1);
+        v_v numeric; v_i numeric; v_ac text := trim(coalesce(payload->>'condition','')); v_fx text := lower(trim(coalesce(payload->>'condition',''))); v_pid bigint; v_dt text := trim(coalesce(payload->>'device_type','')); v_old mc_manual%rowtype; v_keep boolean := false; v_p mc_prices%rowtype;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'maintenanceCentre', 'canManageRecords') then raise exception 'Permission denied'; end if;
+  if v_c = '' then raise exception 'Component / issue is required'; end if;
+  if v_id is not null then
+    select * into v_old from mc_manual where id = v_id;
+    if not found then raise exception 'Record not found'; end if;
+    if lower(trim(coalesce(v_old.component,''))) = lower(v_c) and lower(trim(coalesce(v_old.part_condition,''))) = v_fx and lower(trim(coalesce(v_old.device_type,''))) = lower(v_dt) then
+      v_v := v_old.vendor_price; v_i := v_old.internal_cost; v_keep := true;
+    end if;
+  end if;
+  if not v_keep then
+    if v_fx not in ('repair','replace') then raise exception 'Action must be Repair or Replace'; end if;
+    v_ac := initcap(v_fx);
+    v_pid := public._mc_pid(v_c, payload->>'device_brand', coalesce(nullif(trim(coalesce(payload->>'device_model','')),''), v_dt));
+    if v_pid is null then raise exception 'No price found for this component and device model in the Price List. Ask someone with price permission to add it.'; end if;
+    select * into v_p from mc_prices where id = v_pid;
+    v_v := v_p.vendor_price;
+    if v_fx = 'repair' then v_i := v_p.internal_cost; else v_i := v_p.replace_cost; end if;
+    if v_i is null then raise exception 'No % price is set for this item in the Price List.', v_fx; end if;
+  else
+    v_ac := nullif(v_ac,'');
+  end if;
+  if v_v < 0 or v_i < 0 then raise exception 'Prices cannot be negative'; end if;
+  if v_id is null then
+    insert into mc_manual(date, incident, device_type, serial, component, details, part_condition, technician, qty, vendor_price, internal_cost, created_by, fix_type, price_id)
+      values (v_d, nullif(trim(coalesce(payload->>'incident','')),''), nullif(v_dt,''), nullif(trim(coalesce(payload->>'serial','')),''), v_c, nullif(trim(coalesce(payload->>'details','')),''),
+              v_ac, nullif(trim(coalesce(payload->>'technician','')),''), v_q, v_v, v_i, payload->>'username', case when v_fx in ('repair','replace') then v_fx end, v_pid) returning id into v_id;
+  else
+    update mc_manual set date = v_d, incident = nullif(trim(coalesce(payload->>'incident','')),''), device_type = nullif(v_dt,''), serial = nullif(trim(coalesce(payload->>'serial','')),''),
+      component = v_c, details = nullif(trim(coalesce(payload->>'details','')),''), part_condition = case when v_keep then v_old.part_condition else v_ac end, technician = nullif(trim(coalesce(payload->>'technician','')),''),
+      qty = v_q, vendor_price = v_v, internal_cost = v_i, fix_type = case when v_keep then v_old.fix_type else v_fx end, price_id = case when v_keep then v_old.price_id else v_pid end where id = v_id;
+  end if;
+  return jsonb_build_object('id', v_id);
+end $function$;
