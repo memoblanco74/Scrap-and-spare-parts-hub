@@ -4420,7 +4420,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <button id="pwaInstallBtn" class="custom-btn" style="display:none; background-color:#6f42c1; color:white;" title="Install App">
     <i class="fa-solid fa-download"></i> Install App
 </button>
-        <button id="arBellBtn" class="custom-btn" style="display:none;position:relative;background-color:#0ea5e9;color:#fff;" title="Auto report results"><i class="fa-solid fa-bell"></i><span id="arBellDot" style="display:none;position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700;"></span></button>
+        <button id="arBellBtn" class="custom-btn" style="display:none;position:relative;background:none!important;border:none!important;box-shadow:none!important;padding:6px 8px!important;min-width:0!important;overflow:visible!important;color:var(--header-color,#e8eeff)!important;font-size:1.25rem;cursor:pointer;" title="Auto report results"><i class="fa-solid fa-bell"></i><span id="arBellDot" style="display:none;position:absolute;top:-2px;right:-2px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;line-height:17px;text-align:center;font-weight:700;"></span></button>
         <button id="pushBtn" class="custom-btn" style="display:none; background-color:#f59e0b; color:#111;" title="Admin notifications">
     <i class="fa-solid fa-bell"></i> <span id="pushBtnText">Notifications</span>
 </button>
@@ -11352,7 +11352,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261205204500';
+var APP_VERSION='20261206104500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
