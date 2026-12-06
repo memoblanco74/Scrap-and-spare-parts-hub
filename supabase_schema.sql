@@ -4002,11 +4002,12 @@ begin
     if v_fx not in ('repair','replace') then raise exception 'Action must be Repair or Replace'; end if;
     v_ac := initcap(v_fx);
     v_pid := public._mc_pid(v_c, payload->>'device_brand', coalesce(nullif(trim(coalesce(payload->>'device_model','')),''), v_dt));
-    if v_pid is null then raise exception 'No price found for this component and device model in the Price List. Ask someone with price permission to add it.'; end if;
-    select * into v_p from mc_prices where id = v_pid;
-    v_v := v_p.vendor_price;
-    if v_fx = 'repair' then v_i := v_p.internal_cost; else v_i := v_p.replace_cost; end if;
-    if v_i is null then raise exception 'No % price is set for this item in the Price List.', v_fx; end if;
+    v_v := 0; v_i := 0;
+    if v_pid is not null then
+      select * into v_p from mc_prices where id = v_pid;
+      v_v := coalesce(v_p.vendor_price, 0);
+      if v_fx = 'repair' then v_i := coalesce(v_p.internal_cost, 0); else v_i := coalesce(v_p.replace_cost, 0); end if;
+    end if;
   else
     v_ac := nullif(v_ac,'');
   end if;
