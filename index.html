@@ -10307,6 +10307,14 @@ setInterval(function(){if(!document.hidden&&allowed())load(false)},600000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&allowed())load(false)});
 })();
 (function(){
+var fm=document.getElementById('bulkEditForm'),tb=document.querySelector('#laptopTable tbody');if(!fm||!tb)return;
+var keep=null,busy=false;
+function restore(){if(!keep||busy)return;busy=true;try{var any=false;tb.querySelectorAll('input[type="checkbox"]:not(#selectAll)').forEach(function(c){var on=keep.has(Number(c.dataset.id));if(c.checked!==on){c.checked=on;any=true}});if(any){try{updateTableCounts()}catch(e){}try{updateSelectAllCheckboxState()}catch(e){}}}finally{busy=false}}
+fm.addEventListener('submit',function(){var ids=Array.from(tb.querySelectorAll('input[type="checkbox"]:checked:not(#selectAll)')).map(function(c){return Number(c.dataset.id)});if(!ids.length)return;keep=new Set(ids);[500,1500,3500].forEach(function(t){setTimeout(restore,t)})},true);
+new MutationObserver(function(){if(keep)restore()}).observe(tb,{childList:true,subtree:true});
+document.addEventListener('click',function(e){if(!keep||busy)return;var t=e.target;if(t&&t.matches&&t.matches('#selectAll, #laptopTable tbody input[type="checkbox"]'))keep=null},true);
+})();
+(function(){
 var tm=null,busy=false;
 async function check(force){
 if(busy||!currentUser||(document.hidden&&!force))return;
@@ -11352,7 +11360,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261206143000';
+var APP_VERSION='20261206154500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
