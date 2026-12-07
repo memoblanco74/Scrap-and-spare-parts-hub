@@ -71,6 +71,18 @@
     .dbu-growth input::-webkit-outer-spin-button,.dbu-growth input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
     .dbu-growth input:focus{outline:none;border-color:var(--primary-accent-color);box-shadow:0 0 0 3px rgba(0,123,255,.2)}
     .dbu-growth .dbu-unit{padding-right:6px}
+    .sgp-panel{position:fixed;z-index:2147483600;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px;background:#ffffff;border:1px solid var(--border-color);border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.25);box-sizing:border-box;font-size:.95rem;color:var(--text-color)}
+    body.dark-mode .sgp-panel{background:#1e293b}
+    .sgp-h{padding:7px 10px 4px;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--secondary-color)}
+    .sgp-h.m{color:var(--primary-accent-color)}
+    .sgp-i{display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 12px;border-radius:10px;cursor:pointer;color:var(--text-color);word-break:break-word;transition:background .12s}
+    .sgp-i .sgp-t{flex:1;min-width:0}
+    .sgp-i b{color:var(--primary-accent-color)}
+    .sgp-i.m{background:rgba(0,123,255,.13);border-left:3px solid var(--primary-accent-color);font-weight:600;margin-bottom:2px}
+    .sgp-i.m::before{content:"\f00c";font-family:"Font Awesome 6 Free";font-weight:900;font-size:.68rem;color:var(--primary-accent-color)}
+    .sgp-i.o{opacity:.55}
+    .sgp-i .sgp-c{flex:none;min-width:20px;padding:1px 7px;border-radius:999px;background:var(--primary-accent-color);color:#fff;font-size:.7rem;font-weight:700;text-align:center}
+    .sgp-i:hover,.sgp-i.a{background:rgba(0,123,255,.22);opacity:1}
     .ss-stepper{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--border-color);border-radius:14px;background:var(--secondary-bg-color)}
     .ss-stepper input{width:64px;border:none!important;background:transparent!important;box-shadow:none!important;text-align:center;font-size:1.25em;font-weight:700;padding:6px 0;-moz-appearance:textfield}
     .ss-stepper input::-webkit-outer-spin-button,.ss-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -10466,6 +10478,73 @@ setInterval(function(){if(!document.hidden&&allowed())load(false)},120000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&allowed())load(false)});
 })();
 (function(){
+var specs={},resolvers=[],panel=null,cur=null,act=-1,hideT=0,shown=[];
+function norm(v){return String(v==null?'':v).trim().toLowerCase()}
+function group(rowsFn,chains,extra){chains.forEach(function(ch){ch.forEach(function(p){specs[p[0]]={rows:rowsFn,field:p[1],deps:ch.filter(function(q){return q[0]!==p[0]}),extra:extra&&extra[p[0]]}})})}
+function resolve(inp){var s=inp.id&&specs[inp.id];if(s)return s;for(var i=0;i<resolvers.length;i++){var r=resolvers[i](inp);if(r)return r}return null}
+function rowsOf(s){try{var r=s.rows();return Array.isArray(r)?r:[]}catch(e){return[]}}
+function build(inp){
+var s=resolve(inp),cnt={},order=[],ms=null,ctx=[],rows=s&&s.rows?rowsOf(s):[];
+function add(v,w){v=String(v==null?'':v).trim();if(!v)return;var k=v.toLowerCase();if(!cnt[k]){cnt[k]={v:v,k:k,n:0};order.push(k)}cnt[k].n+=w}
+if(s&&s.rows){rows.forEach(function(r){add(r&&r[s.field],1)});if(s.extra){try{s.extra().forEach(function(v){add(v,0)})}catch(e){}}}
+var lid=inp.dataset.ssList;var dl=lid&&document.getElementById(lid);
+if(dl)Array.prototype.forEach.call(dl.options||dl.querySelectorAll('option'),function(o){add(o.value||o.getAttribute('value'),0)});
+if(s&&s.deps){s.deps.forEach(function(d){var el=typeof d[0]==='string'?document.getElementById(d[0]):d[0];var val=el?norm(el.value):'';if(val)ctx.push([d[1],val])})}
+if(ctx.length){ms={};rows.forEach(function(r){if(!r)return;for(var i=0;i<ctx.length;i++){if(norm(r[ctx[i][0]])!==ctx[i][1])return}var k=norm(r[s.field]);if(k)ms[k]=(ms[k]||0)+1})}
+var q=norm(inp.value),list=order.map(function(k){return cnt[k]});
+if(q)list=list.filter(function(x){return x.k.indexOf(q)>=0});
+if(list.length===1&&list[0].k===q)list=[];
+function cmp(a,b){if(q){var pa=a.k.indexOf(q)===0?0:1,pb=b.k.indexOf(q)===0?0:1;if(pa!==pb)return pa-pb}return a.v.localeCompare(b.v)}
+var m=[],o=[];list.forEach(function(x){if(ms&&ms[x.k]){x.c=ms[x.k];m.push(x)}else o.push(x)});
+m.sort(function(a,b){return b.c-a.c||cmp(a,b)});o.sort(cmp);
+return{m:m,o:o,ctx:!!ctx.length,q:q}}
+function mk(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+function item(x,cls,q){var e=mk('div','sgp-i '+cls);var t=mk('span','sgp-t');var i=q?x.k.indexOf(q):-1;
+if(i>=0){t.appendChild(document.createTextNode(x.v.slice(0,i)));t.appendChild(mk('b','',x.v.slice(i,i+q.length)));t.appendChild(document.createTextNode(x.v.slice(i+q.length)))}else t.textContent=x.v;
+e.appendChild(t);if(cls==='m'&&x.c>1)e.appendChild(mk('span','sgp-c',String(x.c)));e.dataset.v=x.v;return e}
+function place(){
+if(!panel||!cur)return;var r=cur.getBoundingClientRect(),vv=window.visualViewport,top=vv?vv.offsetTop:0,bot=vv?vv.offsetTop+vv.height:innerHeight;
+var below=bot-r.bottom-8,above=r.top-top-8,up=below<170&&above>below,h=Math.min(300,Math.max(90,up?above:below));
+var w=Math.max(r.width,230),l=Math.min(Math.max(8,r.left),Math.max(8,innerWidth-w-8));
+panel.style.left=l+'px';panel.style.width=w+'px';panel.style.maxHeight=h+'px';
+if(up){panel.style.top='';panel.style.bottom=(innerHeight-r.top+4)+'px'}else{panel.style.bottom='';panel.style.top=(r.bottom+4)+'px'}}
+function close(){if(panel){panel.remove();panel=null}cur=null;act=-1;shown=[]}
+function render(){
+if(!cur)return;var b=build(cur);
+if(!b.m.length&&!b.o.length){close();return}
+var keep=cur;if(!panel){panel=mk('div','sgp-panel');panel.addEventListener('mousedown',function(e){e.preventDefault()});panel.addEventListener('click',function(e){var t=e.target.closest('.sgp-i');if(t)pick(t.dataset.v)});document.body.appendChild(panel)}
+panel.textContent='';shown=[];act=-1;
+if(b.ctx){panel.appendChild(mk('div','sgp-h m',b.m.length?'Matches your selections ('+b.m.length+')':'No saved match for your selections'));b.m.forEach(function(x){var e=item(x,'m',b.q);panel.appendChild(e);shown.push(e)});if(b.o.length)panel.appendChild(mk('div','sgp-h','Other values'))}
+b.o.slice(0,60).forEach(function(x){var e=item(x,b.ctx?'o':'p',b.q);panel.appendChild(e);shown.push(e)});
+cur=keep;place();panel.scrollTop=0}
+function pick(v){var inp=cur;if(!inp)return;inp.value=v;close();inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}
+function eligible(t){if(!t||t.tagName!=='INPUT'||t.readOnly||t.disabled)return false;var ty=(t.getAttribute('type')||'text').toLowerCase();if(ty!=='text'&&ty!=='search')return false;return !!(t.getAttribute('list')||t.dataset.ssList||resolve(t))}
+function open(t){if(!eligible(t))return;var l=t.getAttribute('list');if(l){t.dataset.ssList=l;t.removeAttribute('list')}t.setAttribute('autocomplete','off');clearTimeout(hideT);if(cur&&cur!==t){close()}cur=t;render()}
+document.addEventListener('focusin',function(e){open(e.target)},true);
+document.addEventListener('click',function(e){if(e.target!==cur&&e.target.tagName==='INPUT')open(e.target)},true);
+document.addEventListener('input',function(e){if(e.target===cur)render();else if(e.target.tagName==='INPUT'&&document.activeElement===e.target)open(e.target)},true);
+document.addEventListener('focusout',function(e){if(e.target===cur){clearTimeout(hideT);hideT=setTimeout(close,180)}},true);
+document.addEventListener('keydown',function(e){if(!cur||!panel)return;
+if(e.key==='ArrowDown'||e.key==='ArrowUp'){if(!shown.length)return;e.preventDefault();if(act>=0)shown[act].classList.remove('a');act=e.key==='ArrowDown'?(act+1)%shown.length:(act<=0?shown.length-1:act-1);shown[act].classList.add('a');shown[act].scrollIntoView({block:'nearest'})}
+else if(e.key==='Enter'&&act>=0){e.preventDefault();e.stopPropagation();pick(shown[act].dataset.v)}
+else if(e.key==='Escape'){e.stopPropagation();close()}},true);
+window.addEventListener('resize',place);document.addEventListener('scroll',function(e){if(panel&&e.target!==panel&&!(panel.contains&&panel.contains(e.target)))place()},true);
+if(window.visualViewport){visualViewport.addEventListener('resize',place);visualViewport.addEventListener('scroll',place)}
+window.SS={group:group,resolver:function(f){resolvers.push(f)}};
+var L=function(){return typeof allLaptops!=='undefined'?allLaptops:[]},P=function(){return typeof allSpareParts!=='undefined'?allSpareParts:[]};
+var lap=[['brand','brand'],['laptopModel','laptop_model'],['serialNumber','serial_number']],lapB=[['site','site'],['currentLocation','current_location'],['moveIncidents','move_incidents'],['comment','comment']];
+group(L,[lap,lapB]);
+['usePart','usePartDest'].forEach(function(p){group(L,[[[p+'Brand','brand'],[p+'Model','laptop_model'],[p+'SN','serial_number']]])});
+['muSrc','muDest','muNhDest','muMixSrc','muMixDest'].forEach(function(p){group(L,[[[p+'Brand','brand'],[p+'Model','laptop_model'],[p+'SN','serial_number']]])});
+group(L,[[['i1_sn','serial_number'],['i1_site','site'],['i1_room','current_location']],[['i2_sn','serial_number'],['i2_site','site'],['i2_room','current_location']],[['i3_site','site'],['i3_room','current_location']],[['i5_from_site','site'],['i5_from_room','current_location']],[['i5_to_site','site'],['i5_to_room','current_location']]]);
+group(P,[[['sparePartType','type'],['sparePartBrand','brand'],['sparePartModel','model']],[['sparePartSite','site'],['sparePartLocation','location'],['sparePartReservedFor','reservedFor'],['sparePartIncident','incident'],['sparePartPurchaseOrder','purchaseOrder'],['sparePartComment','comment']],[['deductTransferSite','site'],['deductTransferLocation','location'],['deductTransferReserved','reservedFor'],['deductTransferIncident','incident']]]);
+var rams=function(){return L().flatMap(function(l){return l.rams||[]})};
+resolvers.push(function(t){var c=t.classList;if(c.contains('ram-manufacturer')||c.contains('ram-path')){var en=t.closest('.ram-entry');if(!en)return null;var mf=c.contains('ram-manufacturer');return{rows:rams,field:mf?'manufacturer':'path',deps:[[en.querySelector(mf?'.ram-path':'.ram-manufacturer'),mf?'path':'manufacturer']]}}
+if(c.contains('part-ram-model')||c.contains('part-ram-path')){var d=t.closest('.part-ram-details');if(!d)return null;var m2=c.contains('part-ram-model');return{rows:rams,field:m2?'manufacturer':'path',deps:[[d.querySelector(m2?'.part-ram-path':'.part-ram-model'),m2?'path':'manufacturer']]}}
+if(c.contains('part-laptop-model'))return{rows:L,field:'laptop_model',deps:[]};return null});
+})();
+
+(function(){
 var fm=document.getElementById('bulkEditForm'),tb=document.querySelector('#laptopTable tbody');if(!fm||!tb)return;
 var keep=null,busy=false;
 function restore(){if(!keep||busy)return;busy=true;try{var any=false;tb.querySelectorAll('input[type="checkbox"]:not(#selectAll)').forEach(function(c){var on=keep.has(Number(c.dataset.id));if(c.checked!==on){c.checked=on;any=true}});if(any){try{updateTableCounts()}catch(e){}try{updateSelectAllCheckboxState()}catch(e){}}}finally{busy=false}}
@@ -11532,7 +11611,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261207221500';
+var APP_VERSION='20261208010500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12305,6 +12384,7 @@ function go(v){view=v;render();ensure(v)}
 function typeList(){return '<datalist id="mcTypes">'+types.map(function(t){return '<option value="'+esc(t)+'">'}).join('')+'</datalist>'}
 function fld(l,id,val,extra,hint){return '<div class="mc-f"><label for="'+id+'">'+l+'</label><input id="'+id+'" class="swal2-input mc-in" value="'+esc(val)+'" '+(extra||'')+' autocomplete="off">'+(hint?'<div class="mc-hint">'+hint+'</div>':'')+'</div>'}
 function priceForm(p,title){
+if(window.SS)SS.group(function(){return prices},[[['mcPT','type'],['mcPB','brand'],['mcPM','model']]],{mcPT:function(){return types}});
 return Swal.fire({title:title,width:520,showCancelButton:true,confirmButtonText:'Save',html:'<div class="mc-form">'+typeList()+fld('Item type / Component','mcPT',p.type,'list="mcTypes" placeholder="e.g. Keyboard"')+fld('Brand (optional)','mcPB',p.brand,'placeholder="e.g. HP"')+fld('Model / Device model (optional)','mcPM',p.model,'placeholder="e.g. 15-DA2001NE"','Leave brand and model empty for a default price for this item type.')+fld('Vendor price (EGP) - if the vendor fixes it','mcPV',p.vendor,'type="number" min="0" step="any"')+fld('Repair cost (EGP) - if we repair it','mcPI',p.internal,'type="number" min="0" step="any"')+fld('Replace cost (EGP) - if we replace it','mcPR',p.replace==null?'':p.replace,'type="number" min="0" step="any"')+fld('Notes (optional)','mcPN',p.notes||'','')+'</div>',
 preConfirm:function(){var g=function(i){return document.getElementById(i).value};var o={id:p.id,action:'',type:g('mcPT').trim(),brand:g('mcPB').trim(),model:g('mcPM').trim(),vendor:g('mcPV'),internal:g('mcPI'),replace:g('mcPR'),notes:g('mcPN').trim()};if(!o.type){Swal.showValidationMessage('Item type is required');return false}if(o.vendor===''||o.internal===''||o.replace===''){Swal.showValidationMessage('Enter vendor, repair and replace prices');return false}return o}})
 }
@@ -12325,7 +12405,7 @@ var cur=String(m.condition||''),std=/^(repair|replace)$/i.test(cur);
 var actOpts='<option value="">Select action</option><option value="Repair"'+(/^repair$/i.test(cur)?' selected':'')+'>Repair</option><option value="Replace"'+(/^replace$/i.test(cur)?' selected':'')+'>Replace</option>'+(cur&&!std?'<option value="'+esc(cur)+'" selected>'+esc(cur)+' (old)</option>':'');
 var ro='readonly tabindex="-1" style="opacity:.85"';
 return Swal.fire({title:title,width:560,showCancelButton:true,confirmButtonText:'Save',html:'<div class="mc-form"><datalist id="mcTypes">'+types.concat(prices.map(function(x){return x.type})).filter(function(t,i,a){return a.findIndex(function(z){return String(z).toLowerCase()===String(t).toLowerCase()})===i}).map(function(t){return '<option value="'+esc(t)+'">'}).join('')+'</datalist><div class="mc-two">'+fld('Date','mcMD',dv,'type="datetime-local"')+fld('Incident No','mcMI',m.incident||'','')+'</div><div class="mc-two">'+fld('Device model','mcMT',m.device_type||'','readonly tabindex="-1" placeholder="Filled from the serial" style="opacity:.6;cursor:not-allowed"')+fld('Serial number','mcMS',m.serial||'','type="text" placeholder="Scan or type serial"')+'</div>'+fld('Component / Issue','mcMC',m.component||'','list="mcTypes" placeholder="e.g. Keyboard, Fan, Battery"')+'<div class="mc-two"><div class="mc-f"><label for="mcMPc">Action</label><select id="mcMPc" class="swal2-input mc-in">'+actOpts+'</select></div>'+fld('Technician','mcMTe',tech,'')+'</div>'+fld('Details','mcMDt',m.details||'','')+'<div class="mc-two">'+fld('Vendor price','mcMV',m.vendor!=null?m.vendor:'','type="number" '+ro)+'<div class="mc-f"><label for="mcMIc" id="mcMIl">Our cost</label><input id="mcMIc" class="swal2-input mc-in" type="number" '+ro+' value="'+esc(m.internal!=null?m.internal:'')+'"></div></div><div class="mc-hint" id="mcMPh"></div></div>',
-didOpen:function(){var col=function(k){return manual.map(function(x){return x[k]})};sg('mcMI',col('incident'));sg('mcMS',col('serial'));sg('mcMC',col('component').concat(types));sg('mcMDt',col('details'));sg('mcMTe',col('technician'));
+didOpen:function(){if(window.SS)SS.group(function(){return manual},[[['mcMS','serial'],['mcMC','component'],['mcMDt','details']],[['mcMI','incident']],[['mcMTe','technician']]],{mcMC:function(){return types}});var col=function(k){return manual.map(function(x){return x[k]})};sg('mcMI',col('incident'));sg('mcMS',col('serial'));sg('mcMC',col('component').concat(types));sg('mcMDt',col('details'));sg('mcMTe',col('technician'));
 var c=document.getElementById('mcMC'),ac=document.getElementById('mcMPc'),dm=document.getElementById('mcMT'),hint=document.getElementById('mcMPh'),v=document.getElementById('mcMV'),i=document.getElementById('mcMIc'),il=document.getElementById('mcMIl'),seq=0,tmr=null;
 function same(){return !!m.id&&c.value.trim().toLowerCase()===String(m.component||'').toLowerCase()&&ac.value.toLowerCase()===cur.toLowerCase()&&dm.value.trim().toLowerCase()===String(m.device_type||'').toLowerCase()}
 function upd(){clearTimeout(tmr);var a=ac.value.toLowerCase();il.textContent='Our cost'+(a==='repair'||a==='replace'?' - '+ac.value:'');if(same()){v.value=m.vendor;i.value=m.internal;hint.textContent='';return}v.value='';i.value='';hint.style.color='';var comp=c.value.trim(),mod=dm.value.trim();if(!comp||!mod){v.value=comp?0:'';i.value=comp?0:'';hint.style.color='#f59e0b';hint.textContent=comp?'Enter a valid company serial to fill the device model.':'';return}var my=++seq;tmr=setTimeout(async function(){try{var r=await rpc('mc_price_preview',{component:comp,device_brand:dbr,device_model:dmd||mod});if(my!==seq)return;if(!r||!r.found){v.value=0;i.value=0;hint.style.color='#f59e0b';hint.textContent='No price in the Price List for this component and device model. The record will be saved with price 0.';return}v.value=r.vendor==null?0:r.vendor;if(a==='repair'||a==='replace'){var cost=a==='repair'?r.repair:r.replace;if(cost==null){i.value=0;hint.style.color='#f59e0b';hint.textContent='No '+a+' price is set for this item. The record will be saved with price 0.';return}i.value=cost}hint.style.color='';hint.textContent='Price item: '+(r.label||'Default')}catch(e){if(my===seq){v.value=0;i.value=0;hint.style.color='#f59e0b';hint.textContent='Could not load the price. The record will be saved and priced by the server.'}}},250)}
