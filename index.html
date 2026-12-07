@@ -61,6 +61,16 @@
     .ss-title{font-weight:700;font-size:1.05em}
     .ss-sub{font-size:.85em;color:var(--secondary-color);margin-top:2px}
     .ss-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+    #arBellBtn.ar-bell{position:relative;width:40px;height:40px;min-width:0!important;padding:0!important;border-radius:50%!important;border:1px solid var(--border-color)!important;background:var(--secondary-bg-color)!important;color:var(--text-color)!important;box-shadow:0 1px 3px rgba(0,0,0,.12)!important;font-size:1.05rem;display:inline-flex;align-items:center;justify-content:center;overflow:visible!important;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .1s}
+    #arBellBtn.ar-bell:hover{border-color:var(--primary-accent-color)!important;box-shadow:0 2px 8px rgba(0,0,0,.2)!important}
+    #arBellBtn.ar-bell:active{transform:scale(.94)}
+    #arBellBtn.ar-bell i{color:inherit}
+    #arBellBtn .ar-dot{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:linear-gradient(135deg,#f0525a,#d83a43);color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700;box-shadow:0 0 0 2px var(--secondary-bg-color);box-sizing:border-box}
+    .dbu-growth{display:inline-flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border:1px solid var(--border-color);border-radius:999px;background:var(--secondary-bg-color);color:var(--secondary-color);font-size:.85em;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.1);white-space:nowrap}
+    .dbu-growth input{width:56px;padding:5px 6px;border:1.5px solid var(--input-border-color);border-radius:999px;background:var(--input-bg-color);color:var(--text-color);font:inherit;font-weight:700;text-align:center;box-sizing:border-box;-moz-appearance:textfield;appearance:textfield;transition:border-color .2s,box-shadow .2s}
+    .dbu-growth input::-webkit-outer-spin-button,.dbu-growth input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+    .dbu-growth input:focus{outline:none;border-color:var(--primary-accent-color);box-shadow:0 0 0 3px rgba(0,123,255,.2)}
+    .dbu-growth .dbu-unit{padding-right:6px}
     .ss-stepper{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--border-color);border-radius:14px;background:var(--secondary-bg-color)}
     .ss-stepper input{width:64px;border:none!important;background:transparent!important;box-shadow:none!important;text-align:center;font-size:1.25em;font-weight:700;padding:6px 0;-moz-appearance:textfield}
     .ss-stepper input::-webkit-outer-spin-button,.ss-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -4439,7 +4449,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <button id="pwaInstallBtn" class="custom-btn" style="display:none; background-color:#6f42c1; color:white;" title="Install App">
     <i class="fa-solid fa-download"></i> Install App
 </button>
-        <button id="arBellBtn" class="custom-btn" style="display:none;position:relative;background:none!important;border:none!important;box-shadow:none!important;padding:6px 8px!important;min-width:0!important;overflow:visible!important;color:var(--header-color,#e8eeff)!important;font-size:1.25rem;cursor:pointer;" title="Auto report results"><i class="fa-solid fa-bell"></i><span id="arBellDot" style="display:none;position:absolute;top:-2px;right:-2px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;line-height:17px;text-align:center;font-weight:700;"></span></button>
+        <button id="arBellBtn" class="custom-btn ar-bell" style="display:none;" title="Auto report results"><i class="fa-solid fa-bell"></i><span id="arBellDot" class="ar-dot" style="display:none;"></span></button>
         <button id="pushBtn" class="custom-btn" style="display:none; background-color:#f59e0b; color:#111;" title="Admin notifications">
     <i class="fa-solid fa-bell"></i> <span id="pushBtnText">Notifications</span>
 </button>
@@ -5390,7 +5400,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
       <div id="db-usage" class="tab-content">
         <div class="lu-head">
           <div><h2 style="margin:0">Database Usage</h2><p style="margin:4px 0 0;font-size:.9em;color:var(--secondary-color)">Free plan usage and forecast. Database size and file storage are measured automatically; Egress, Realtime and Edge are estimated automatically from request counts and can be calibrated from the Supabase dashboard.</p></div>
-          <div class="lu-actions"><label style="font-size:.85em;display:flex;align-items:center;gap:6px;color:var(--secondary-color)" title="Used until enough monthly history is collected">Assumed growth <input type="number" id="dbuGrowth" min="0" max="200" step="1" style="width:64px;padding:6px 8px"> % / month</label><button type="button" id="dbuRefresh" class="custom-btn" style="margin:0"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+          <div class="lu-actions"><label class="dbu-growth" title="Used until enough monthly history is collected"><span>Assumed growth</span><input type="number" id="dbuGrowth" min="0" max="200" step="1"><span class="dbu-unit">% / month</span></label><button type="button" id="dbuRefresh" class="custom-btn" style="margin:0"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
         </div>
         <div id="dbuStamp" style="font-size:.82em;color:var(--secondary-color);margin:-4px 0 12px"></div>
         <div class="dbu-grid" id="dbuCards"></div>
@@ -11520,7 +11530,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261207164500';
+var APP_VERSION='20261207210000';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
