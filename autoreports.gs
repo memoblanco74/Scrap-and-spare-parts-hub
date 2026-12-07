@@ -339,59 +339,52 @@ function parseDisks_(rows) {
   return out;
 }
 
-function parseAppsFlat_(rows) {
-  var h = -1, ci = -1, ni = -1, vi = -1, di = -1;
+function goodSerial_(v) {
+  var t = s_(v).toLowerCase();
+  if (t.length < 4) return false;
+  if (/^(invalid|none|n\/a|na|null|unknown|default string|to be filled by o\.?e\.?m\.?|system serial number|not applicable|not specified|oem|o\.e\.m\.?|0+|x+|-+|\.+)$/.test(t)) return false;
+  if (/^(.)\1+$/.test(t)) return false;
+  return true;
+}
+
+function parseApps_(rows) {
+  var h = -1, ci = -1, si = -1, ni = -1, vi = -1, di = -1;
   for (var i = 0; i < Math.min(rows.length, 10); i++) {
     var r = rows[i]; if (!r) continue;
-    var c = -1, n = -1, v = -1, d = -1;
+    var c = -1, sr = -1, n = -1, v = -1, d = -1;
     for (var j = 0; j < r.length; j++) {
       var t = s_(r[j]).toLowerCase();
       if (t === 'computer name') c = j;
+      else if (t === 'computer serial number' || t === 'serial number') sr = j;
       else if (t === 'name') n = j;
       else if (t.indexOf('application version') === 0 || t === 'version') v = j;
       else if (t.indexOf('scan date') !== -1) d = j;
     }
-    if (c >= 0 && n >= 0) { h = i; ci = c; ni = n; vi = v; di = d; break; }
+    if (sr >= 0 && n >= 0) { h = i; ci = c; si = sr; ni = n; vi = v; di = d; break; }
   }
-  if (h < 0) return null;
+  if (h < 0) throw new Error('This is not the "' + DS_TITLE.apps + '" report by Computer Serial Number (columns Computer Serial Number and Name were not found).');
   var map = {}, order = [];
   for (var k = h + 1; k < rows.length; k++) {
     var x = rows[k]; if (!x) continue;
-    var cn = s_(x[ci]), an = s_(x[ni]);
-    if (!cn || !an) continue;
-    var key = cn.toLowerCase();
-    if (!map[key]) { map[key] = { c: cn, d: '', a: [] }; order.push(key); }
-    var o = map[key];
+    var sv = s_(x[si]), an = s_(x[ni]), cn = ci >= 0 ? s_(x[ci]) : '';
+    if (!an) continue;
+    var gs = goodSerial_(sv);
+    if (!gs && !cn) continue;
+    var key = gs ? 's:' + sv.toLowerCase() : 'n:' + cn.toLowerCase();
+    if (!map[key]) { map[key] = { s: gs ? sv : '', names: {}, nord: [] }; order.push(key); }
+    var g = map[key], nk = cn.toLowerCase();
+    if (!g.names[nk]) { g.names[nk] = { c: cn || sv, s: g.s, d: '', a: [] }; g.nord.push(nk); }
+    var o = g.names[nk];
     o.a.push([an, vi >= 0 && x[vi] != null ? s_(x[vi]) : '']);
     if (di >= 0) { var dd = ser_(x[di]); if (dd && dd > o.d) o.d = dd; }
   }
-  return order.map(function (q) { return map[q]; });
-}
-
-function parseApps_(rows) {
-  var flat = parseAppsFlat_(rows);
-  if (flat) return flat;
-  var map = {}, order = [], cur = null, seen = false;
-  for (var i = 0; i < rows.length; i++) {
-    var r = rows[i]; if (!r) continue;
-    var a = r[0], b = r[1], c = r[2];
-    if (a == null || a === '') continue;
-    a = s_(a); if (!a) continue;
-    var nx = rows[i + 1];
-    if (b == null && c == null && nx && s_(nx[0]) === 'Name') {
-      var k = a.toLowerCase();
-      if (!map[k]) { map[k] = { c: a, d: '', a: [] }; order.push(k); }
-      cur = map[k]; seen = true; i++; continue;
-    }
-    if (a === 'Name' && String(b).indexOf('Version') !== -1) continue;
-    if (cur) {
-      cur.a.push([a, b == null ? '' : s_(b)]);
-      var d = ser_(c);
-      if (d && d > cur.d) cur.d = d;
-    }
-  }
-  if (!seen) throw new Error('This is not the "' + DS_TITLE.apps + '" report. No computer sections were found.');
-  return order.map(function (k) { return map[k]; }).filter(function (x) { return x.a.length > 0; });
+  var out = [];
+  order.forEach(function (key) {
+    var g = map[key], best = null;
+    g.nord.forEach(function (nk) { var o = g.names[nk]; if (!best || o.d >= best.d) best = o; });
+    if (best && best.a.length) out.push(best);
+  });
+  return out;
 }
 
 var PARSERS = { main: parseMain_, keys: parseKeys_, disks: parseDisks_, health: parseHealth_, bitlocker: parseBitlocker_, apps: parseApps_ };
