@@ -37,6 +37,12 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  if (d.tag) {
+    const b2 = new URL('badge-laptop.png?v=3', self.registration.scope).href;
+    const i2 = d.icon || 'https://auurmvfaqkxaxowxoqkl.supabase.co/storage/v1/object/public/images/laptop-screen.png?v=2';
+    event.waitUntil(self.registration.showNotification(d.title || 'Scrap & Spare Parts Hub', { body: d.body || '', icon: i2, badge: b2, tag: d.tag, renotify: true, data: { url: d.url || './' } }));
+    return;
+  }
   const TAG = 'scrap-hub-logs';
   const badge = new URL('badge-laptop.png?v=3', self.registration.scope).href;
   const icon = d.icon || 'https://auurmvfaqkxaxowxoqkl.supabase.co/storage/v1/object/public/images/laptop-screen.png?v=2';

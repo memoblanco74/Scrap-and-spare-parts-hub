@@ -10422,18 +10422,20 @@ setTimeout(function(){window.dailyVerify()},20000);setInterval(function(){window
 })();
 (function(){
 var btn=document.getElementById('arBellBtn'),dot=document.getElementById('arBellDot');if(!btn)return;
-var items=[],loading=false,lastFetch=0;
+var items=[],loading=false,lastFetch=0,srv=0;
 function allowed(){var p=currentUser&&currentUser.permissions&&currentUser.permissions.deviceLookup;return !!(p&&p.canViewAutoReports)}
 function key(){return 'arSeen:'+(currentUser?currentUser.email:'')}
-function seen(){try{return +localStorage.getItem(key())||0}catch(e){return 0}}
-function setSeen(v){try{localStorage.setItem(key(),String(v))}catch(e){}}
+function localSeen(){try{return +localStorage.getItem(key())||0}catch(e){return 0}}
+function seen(){return Math.max(localSeen(),srv)}
+function push(v){var u=users[currentUser.email];if(!u)return;supabaseClient.rpc('dl_auto_mark_seen',{payload:{username:currentUser.email,password:u.password,id:v}}).then(function(r){if(!r.error&&r.data&&+r.data.seen>srv){srv=+r.data.seen}},function(){})}
+function setSeen(v){try{localStorage.setItem(key(),String(v))}catch(e){}if(v>srv){srv=v;push(v)}}
 function unseen(){var s=seen();return items.filter(function(x){return x.id>s&&x.status!=='skipped'}).length}
 function paint(){var n=unseen();dot.style.display=n?'block':'none';dot.textContent=n>99?'99+':String(n)}
 async function load(force){
 if(!allowed()||loading||(!force&&Date.now()-lastFetch<60000))return;loading=true;
-try{var u=users[currentUser.email];var r=await supabaseClient.rpc('dl_auto_results',{payload:{username:currentUser.email,password:u&&u.password}});if(!r.error&&r.data&&Array.isArray(r.data.log)){items=r.data.log;lastFetch=Date.now();paint()}}catch(e){}finally{loading=false}
+try{var u=users[currentUser.email];var r=await supabaseClient.rpc('dl_auto_results',{payload:{username:currentUser.email,password:u&&u.password}});if(!r.error&&r.data&&Array.isArray(r.data.log)){items=r.data.log;lastFetch=Date.now();var sv=+r.data.seen||0;if(sv>srv)srv=sv;var ls=localSeen();if(ls>sv){srv=Math.max(srv,ls);push(ls)}paint()}}catch(e){}finally{loading=false}
 }
-function sync(){var ok=allowed();btn.style.display=ok?'':'none';if(ok&&!lastFetch)load(true);if(!ok){items=[];lastFetch=0}}
+function sync(){var ok=allowed();btn.style.display=ok?'':'none';if(ok&&!lastFetch)load(true);if(!ok){items=[];lastFetch=0;srv=0}}
 function when(t){var d=new Date(t);return d.toLocaleDateString([], {day:'2-digit',month:'short'})+' '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
 var DS={main:'Main',keys:'Keys',disks:'Disks',health:'Health',bitlocker:'BitLocker',installed_apps:'Installed Apps'};
 var STL={success:['Uploaded','#0f7a4f','fa-circle-check'],failed:['Failed','#c42b31','fa-circle-xmark'],missing:['Not received','#b45309','fa-triangle-exclamation'],skipped:['Skipped','#4b5563','fa-forward']};var STD={success:['Uploaded','#4ade80','fa-circle-check'],failed:['Failed','#ff6b70','fa-circle-xmark'],missing:['Not received','#fbbf24','fa-triangle-exclamation'],skipped:['Skipped','#9ca3af','fa-forward']};
@@ -10460,7 +10462,7 @@ var mx=items.reduce(function(a,x){return Math.max(a,x.id)},0);if(mx>s){setSeen(m
 }
 btn.addEventListener('click',async function(){await load(true);open()});
 setInterval(sync,3000);
-setInterval(function(){if(!document.hidden&&allowed())load(false)},600000);
+setInterval(function(){if(!document.hidden&&allowed())load(false)},120000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&allowed())load(false)});
 })();
 (function(){
@@ -11530,7 +11532,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261207210000';
+var APP_VERSION='20261207221500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}

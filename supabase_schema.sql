@@ -4195,3 +4195,48 @@ begin
     execute d;
   end if;
 end $p$;
+
+create table if not exists public.ar_seen (username text primary key, last_id bigint not null default 0, updated_at timestamptz not null default now());
+alter table public.ar_seen enable row level security;
+
+create or replace function public.dl_auto_results(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewAutoReports') then raise exception 'Permission denied'; end if;
+  return jsonb_build_object(
+    'log', coalesce((select jsonb_agg(to_jsonb(l) - 'ukey') from (select * from dl_auto_log order by id desc limit 60) l), '[]'::jsonb),
+    'seen', coalesce((select last_id from ar_seen where username = payload->>'username'), 0)
+  );
+end $function$;
+
+create or replace function public.dl_auto_mark_seen(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare v bigint := coalesce((payload->>'id')::bigint, 0);
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewAutoReports') then raise exception 'Permission denied'; end if;
+  insert into ar_seen(username, last_id, updated_at) values (payload->>'username', v, now())
+  on conflict (username) do update set last_id = greatest(ar_seen.last_id, excluded.last_id), updated_at = now();
+  return jsonb_build_object('seen', (select last_id from ar_seen where username = payload->>'username'));
+end $function$;
+
+create or replace function public.notify_push_on_auto_log() returns trigger language plpgsql security definer set search_path to 'public', 'extensions' as $b$
+declare lbl text; st text; bd text;
+begin
+  if new.status = 'skipped' then return new; end if;
+  if tg_op = 'UPDATE' and new.status is not distinct from old.status then return new; end if;
+  lbl := case new.dataset when 'main' then 'Main' when 'keys' then 'Keys' when 'disks' then 'Disks' when 'health' then 'Health' when 'bitlocker' then 'BitLocker' when 'installed_apps' then 'Installed Apps' when 'apps' then 'Installed Apps' else coalesce(new.dataset, 'Report') end;
+  st := case new.status when 'success' then 'Uploaded' when 'failed' then 'Failed' when 'missing' then 'Not received' else new.status end;
+  bd := coalesce(nullif(left(new.details, 200), ''), case when new.rows is not null then new.rows || ' rows' else null end, new.file_name, '');
+  begin
+    perform net.http_post(
+      url := 'https://auurmvfaqkxaxowxoqkl.supabase.co/functions/v1/send-push',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', '<PUSH_SECRET_REDACTED>'),
+      body := jsonb_build_object('title', 'Auto report: ' || lbl || ' - ' || st, 'body', bd, 'tag', 'ar-' || coalesce(new.dataset, 'x'), 'perm', jsonb_build_object('section', 'deviceLookup', 'key', 'canViewAutoReports'))
+    );
+  exception when others then
+    null;
+  end;
+  return new;
+end
+$b$;
+
+drop trigger if exists trg_notify_push_on_auto_log on public.dl_auto_log;
+create trigger trg_notify_push_on_auto_log after insert or update of status on public.dl_auto_log for each row execute function public.notify_push_on_auto_log();

@@ -21,14 +21,20 @@ Deno.serve(async (req) => {
   const allowed = new Set((us || []).filter((x: any) => {
     let p = x.permissions_json;
     if (typeof p === "string") { try { p = JSON.parse(p); } catch (_) { p = {}; } }
-    return p && p.notifications && p.notifications.receive === true;
+    if (!(p && p.notifications && p.notifications.receive === true)) return false;
+    if (body.perm && body.perm.section && body.perm.key) {
+      const sec = p[body.perm.section];
+      return !!(sec && sec[body.perm.key] === true);
+    }
+    return true;
   }).map((x: any) => x.username));
   const subs = allSubs.filter((x: any) => allowed.has(x.username));
   if (subs.length === 0) return new Response("no permitted subscribers");
   const payload = JSON.stringify({
-    title: String(body.action || "New log"),
-    body: `${body.user || ""}: ${body.details || ""}`.slice(0, 300),
+    title: String(body.title || body.action || "New log"),
+    body: body.title ? String(body.body || "").slice(0, 300) : `${body.user || ""}: ${body.details || ""}`.slice(0, 300),
     url: "./",
+    tag: body.tag ? String(body.tag) : undefined,
   });
   const dead: string[] = [];
   await Promise.all(subs.map(async (s: any) => {
