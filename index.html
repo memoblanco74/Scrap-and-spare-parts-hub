@@ -81,7 +81,6 @@
     .sgp-i.m{background:rgba(0,123,255,.13);border-left:3px solid var(--primary-accent-color);font-weight:600;margin-bottom:2px}
     .sgp-i.m::before{content:"\f00c";font-family:"Font Awesome 6 Free";font-weight:900;font-size:.68rem;color:var(--primary-accent-color)}
     .sgp-i.o{opacity:.55}
-    .sgp-i .sgp-c{flex:none;min-width:20px;padding:1px 7px;border-radius:999px;background:var(--primary-accent-color);color:#fff;font-size:.7rem;font-weight:700;text-align:center}
     .sgp-i:hover,.sgp-i.a{background:rgba(0,123,255,.22);opacity:1}
     .ss-stepper{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--border-color);border-radius:14px;background:var(--secondary-bg-color)}
     .ss-stepper input{width:64px;border:none!important;background:transparent!important;box-shadow:none!important;text-align:center;font-size:1.25em;font-weight:700;padding:6px 0;-moz-appearance:textfield}
@@ -10501,7 +10500,7 @@ return{m:m,o:o,ctx:!!ctx.length,q:q}}
 function mk(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
 function item(x,cls,q){var e=mk('div','sgp-i '+cls);var t=mk('span','sgp-t');var i=q?x.k.indexOf(q):-1;
 if(i>=0){t.appendChild(document.createTextNode(x.v.slice(0,i)));t.appendChild(mk('b','',x.v.slice(i,i+q.length)));t.appendChild(document.createTextNode(x.v.slice(i+q.length)))}else t.textContent=x.v;
-e.appendChild(t);if(cls==='m'&&x.c>1)e.appendChild(mk('span','sgp-c',String(x.c)));e.dataset.v=x.v;return e}
+e.appendChild(t);e.dataset.v=x.v;return e}
 function place(){
 if(!panel||!cur)return;var r=cur.getBoundingClientRect(),vv=window.visualViewport,top=vv?vv.offsetTop:0,bot=vv?vv.offsetTop+vv.height:innerHeight;
 var below=bot-r.bottom-8,above=r.top-top-8,up=below<170&&above>below,h=Math.min(300,Math.max(90,up?above:below));
@@ -11611,7 +11610,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261208010500';
+var APP_VERSION='20261208012000';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
