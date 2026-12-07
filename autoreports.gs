@@ -339,7 +339,38 @@ function parseDisks_(rows) {
   return out;
 }
 
+function parseAppsFlat_(rows) {
+  var h = -1, ci = -1, ni = -1, vi = -1, di = -1;
+  for (var i = 0; i < Math.min(rows.length, 10); i++) {
+    var r = rows[i]; if (!r) continue;
+    var c = -1, n = -1, v = -1, d = -1;
+    for (var j = 0; j < r.length; j++) {
+      var t = s_(r[j]).toLowerCase();
+      if (t === 'computer name') c = j;
+      else if (t === 'name') n = j;
+      else if (t.indexOf('application version') === 0 || t === 'version') v = j;
+      else if (t.indexOf('scan date') !== -1) d = j;
+    }
+    if (c >= 0 && n >= 0) { h = i; ci = c; ni = n; vi = v; di = d; break; }
+  }
+  if (h < 0) return null;
+  var map = {}, order = [];
+  for (var k = h + 1; k < rows.length; k++) {
+    var x = rows[k]; if (!x) continue;
+    var cn = s_(x[ci]), an = s_(x[ni]);
+    if (!cn || !an) continue;
+    var key = cn.toLowerCase();
+    if (!map[key]) { map[key] = { c: cn, d: '', a: [] }; order.push(key); }
+    var o = map[key];
+    o.a.push([an, vi >= 0 && x[vi] != null ? s_(x[vi]) : '']);
+    if (di >= 0) { var dd = ser_(x[di]); if (dd && dd > o.d) o.d = dd; }
+  }
+  return order.map(function (q) { return map[q]; });
+}
+
 function parseApps_(rows) {
+  var flat = parseAppsFlat_(rows);
+  if (flat) return flat;
   var map = {}, order = [], cur = null, seen = false;
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i]; if (!r) continue;

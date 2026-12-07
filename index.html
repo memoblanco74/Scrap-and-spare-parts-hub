@@ -10673,7 +10673,21 @@ if(a!=null&&String(a).trim()!==''&&r[1]==null&&r[2]==null&&rows[i+1]&&rows[i+1][
 if(cur&&(r[2]!=null||r[3]!=null)){out.push([cur,s(r[2]),s(r[3]),s(r[4]),r[5]==null?'':String(r[5]),s(r[6])])}}
 if(!found)throw new Error('This is not the "Hard Disk serial number reports" file.');
 return out}
+function parseAppsFlat(rows){
+var h=-1,ci=-1,ni=-1,vi=-1,di=-1;
+for(var i=0;i<Math.min(rows.length,10);i++){var r=rows[i];if(!r)continue;var c=-1,n=-1,v=-1,d=-1;
+for(var j=0;j<r.length;j++){var t=String(r[j]==null?'':r[j]).trim().toLowerCase();
+if(t==='computer name')c=j;else if(t==='name')n=j;else if(t.indexOf('application version')===0||t==='version')v=j;else if(t.indexOf('scan date')!==-1)d=j}
+if(c>=0&&n>=0){h=i;ci=c;ni=n;vi=v;di=d;break}}
+if(h<0)return null;
+var map=new Map();
+for(var k=h+1;k<rows.length;k++){var x=rows[k];if(!x)continue;var cn=String(x[ci]==null?'':x[ci]).trim(),an=String(x[ni]==null?'':x[ni]).trim();if(!cn||!an)continue;
+var key=cn.toLowerCase();if(!map.has(key))map.set(key,{c:cn,d:'',a:[]});var o=map.get(key);
+o.a.push([an,vi>=0&&x[vi]!=null?String(x[vi]).trim():'']);
+if(di>=0){var dd=ser(x[di]);if(dd&&dd>o.d)o.d=dd}}
+return Array.from(map.values())}
 function parseApps(rows){
+var flat=parseAppsFlat(rows);if(flat)return flat;
 var map=new Map(),cur=null,n=rows.length,seen=false;
 for(var i=0;i<n;i++){var r=rows[i];if(!r)continue;var a=r[0],b=r[1],c=r[2];if(a==null||a==='')continue;a=String(a).trim();if(!a)continue;
 var nx=rows[i+1];
@@ -11507,7 +11521,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261207101500';
+var APP_VERSION='20261207151500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
