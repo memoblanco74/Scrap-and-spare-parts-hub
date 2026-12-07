@@ -2532,6 +2532,25 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
       gap: 10px;
     }
 
+    .ws-addrow{display:flex;gap:8px;align-items:stretch}
+    .ws-addrow .it-ws-input{flex:1;min-width:0}
+    .ws-addrow .ws-add{width:auto;margin-top:5px;padding:0 16px;white-space:nowrap}
+    .ws-sub{font-weight:400;font-size:.78em;opacity:.7}
+    .ws-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+    .ws-btns .it-btn{margin-top:0}
+    .ws-savebar{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border-color)}
+    .ws-savebar .it-ws-input{flex:1 1 220px;margin-top:0;font-family:inherit}
+    .ws-savebar .it-btn{width:auto;margin-top:0;padding:0 16px}
+    .ws-saved{display:flex;flex-direction:column;gap:8px}
+    .ws-item{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;background:var(--tertiary-bg-color,transparent)}
+    .ws-item-main{flex:1;min-width:0}
+    .ws-item-title{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+    .ws-item-prev{font-family:'Courier New',monospace;font-size:.82em;opacity:.8;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ws-item-btns{display:flex;gap:6px;flex:none}
+    .ws-ib{width:36px;height:36px;border-radius:10px;border:1px solid var(--border-color);background:var(--secondary-bg-color);color:var(--text-color);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:transform .15s,background .15s}
+    .ws-ib:hover{background:var(--primary-accent-color);color:#fff;transform:translateY(-1px)}
+    .ws-ib.ws-del:hover{background:#dc3545}
+    :where(.custom-btn,.form-btn,.it-btn){background:linear-gradient(135deg,var(--primary-accent-color),color-mix(in srgb,var(--primary-accent-color) 70%,#000));color:#fff}
     .it-ws-container {
       max-width: 1000px;
       margin: 0 auto;
@@ -5092,44 +5111,58 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <div class="it-ws-container">
           <div class="it-ws-grid">
             <div class="it-ws-section">
-              <h4>1. Device Name Template</h4>
-              <label>Base Name:</label>
-              <input type="text" id="baseName" class="it-ws-input" placeholder="C6F-29H18-DHA">
-              <label>Target Part to Replace:</label>
-              <input type="text" id="targetPart" class="it-ws-input" placeholder="H18">
-              <label>Seat Range (e.g. A13-G13):</label>
-              <div style="display: flex; gap: 5px;">
-                <input type="text" id="rangeInput" class="it-ws-input" placeholder="A13-G13">
-                <button class="it-btn bg-orange" style="width: 40%; margin-top:5px;" onclick="addRange()">Add</button>
+              <h4><i class="fa-solid fa-network-wired"></i> 1. IP Addresses</h4>
+              <label>Sequence (optional)</label>
+              <input type="text" id="ipPrefix" class="it-ws-input" placeholder="10.43.244." autocomplete="off">
+              <label>Last number(s) or full IP</label>
+              <div class="ws-addrow">
+                <input type="text" id="ipLast" class="it-ws-input" placeholder="45  or  5-20  or  10.1.2.3" autocomplete="off">
+                <button type="button" class="it-btn bg-blue ws-add" onclick="wsAddIps()"><i class="fa-solid fa-plus"></i> Add</button>
               </div>
-              <label>Seats List:</label>
-              <textarea id="seatsList" class="it-ws-textarea" rows="5"></textarea>
-              <button class="it-btn bg-blue" onclick="generateDevices()">Generate Names</button>
+              <label>IP List <span class="ws-sub">(you can also type full IPs here)</span></label>
+              <textarea id="ipList" class="it-ws-textarea" rows="6" oninput="updateITCounts()"></textarea>
             </div>
             <div class="it-ws-section">
-              <h4>2. IP Generator & Tools</h4>
-              <label>IP Range (Start-End):</label>
-              <input type="text" id="ipRangeInput" class="it-ws-input" placeholder="10.43.224.5-10.43.224.20">
-              <button class="it-btn bg-orange" onclick="generateIPs()">Generate IPs</button>
-              <label>IP List:</label>
-              <textarea id="ipList" class="it-ws-textarea" rows="5"></textarea>
-              <button class="it-btn bg-purple" onclick="copyADScript()">Copy AD Script</button>
+              <h4><i class="fa-solid fa-computer"></i> 2. Computer Names</h4>
+              <label>Base name (optional)</label>
+              <input type="text" id="baseName" class="it-ws-input" placeholder="C1T-20-GBA" autocomplete="off">
+              <label>Seat (goes before the last "-")</label>
+              <div class="ws-addrow">
+                <input type="text" id="seatInput" class="it-ws-input" placeholder="A20  or  A13-G13  or full name" autocomplete="off">
+                <button type="button" class="it-btn bg-blue ws-add" onclick="wsAddSeats()"><i class="fa-solid fa-plus"></i> Add</button>
+              </div>
+              <label>Names List <span class="ws-sub">(you can also type full names here)</span></label>
+              <textarea id="devList" class="it-ws-textarea" rows="6" oninput="updateITCounts()"></textarea>
             </div>
           </div>
           <div class="it-ws-section" style="border-left: 5px solid var(--success-color);">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <h4>3. Final Output & Mapping</h4>
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap:wrap; gap:6px;">
+              <h4><i class="fa-solid fa-link"></i> 3. Output</h4>
               <div>
                 <span id="devCount" class="table-counts" style="margin-right: 10px; font-weight:bold;">Dev: 0</span>
                 <span id="ipCount" class="table-counts" style="font-weight:bold;">IPs: 0</span>
               </div>
             </div>
-            <textarea id="finalOutput" class="it-ws-textarea" rows="6" readonly placeholder="Mapped Result..."></textarea>
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px;">
-              <button class="it-btn bg-green" onclick="openMapper()">Open Visual Mapper</button>
-              <button class="it-btn bg-blue" onclick="copyFinal()">Copy Output</button>
-              <button class="it-btn bg-red" onclick="resetITWorkspace()">Clear All</button>
+            <textarea id="finalOutput" class="it-ws-textarea" rows="6" placeholder="IP,Name"></textarea>
+            <div class="ws-btns">
+              <button type="button" class="it-btn bg-green" onclick="wsPair()"><i class="fa-solid fa-link"></i> Pair in order</button>
+              <button type="button" class="it-btn bg-green" onclick="openMapper()"><i class="fa-solid fa-hand-pointer"></i> Visual Mapper</button>
+              <button type="button" class="it-btn bg-blue" onclick="wsCopy('ips')"><i class="fa-solid fa-copy"></i> Copy IPs</button>
+              <button type="button" class="it-btn bg-blue" onclick="wsCopy('names')"><i class="fa-solid fa-copy"></i> Copy Names</button>
+              <button type="button" class="it-btn bg-blue" onclick="wsCopy('both')"><i class="fa-solid fa-copy"></i> Copy IP,Name</button>
+              <button type="button" class="it-btn bg-purple" onclick="copyADScript()"><i class="fa-solid fa-terminal"></i> Copy AD Script</button>
             </div>
+            <div class="ws-savebar">
+              <input type="text" id="wsLabel" class="it-ws-input" placeholder="Label (optional) e.g. Floor 2 - Room A" autocomplete="off">
+              <input type="hidden" id="wsEditingId" value="">
+              <button type="button" class="it-btn bg-orange" id="wsSaveBtn" onclick="wsSave()"><i class="fa-solid fa-floppy-disk"></i> Save to my account</button>
+              <button type="button" class="it-btn" id="wsCancelBtn" onclick="wsCancelEdit()" style="display:none;"><i class="fa-solid fa-xmark"></i> Cancel edit</button>
+              <button type="button" class="it-btn bg-red" onclick="resetITWorkspace()"><i class="fa-solid fa-eraser"></i> Clear</button>
+            </div>
+          </div>
+          <div class="it-ws-section" id="wsSavedSection">
+            <h4><i class="fa-solid fa-database"></i> Saved Lists <span class="ws-sub">(saved to your account, available on any device)</span></h4>
+            <div id="wsSavedList" class="ws-saved"></div>
           </div>
           <div class="it-ws-section" id="dailyWorkFormSection" style="border-left: 5px solid var(--warning-color, #f0ad4e); margin-top: 20px;">
             <h4>4. Daily Work Log <span style="font-weight:normal; font-size:0.75em; opacity:0.7;">(saved to your account)</span></h4>
@@ -9232,7 +9265,7 @@ function syncSsdUI() { ssdCheckbox.checked ? showSsdSelection() : hideSsdSelecti
 ssdCheckbox.addEventListener('change', handleSsdChange);
 
 /* --- IT Workspace Logic --- */
-let generatedDevices = [];
+
 
 const dailyWorkFieldMap = [
     { id: 'dwIncident', label: 'Incident' },
@@ -9406,84 +9439,6 @@ window.clearAllDailyWorkEntries = function() {
     });
 };
 
-window.addRange = function() {
-    const input = document.getElementById('rangeInput').value.trim();
-    if(!input.includes('-')) return showNotification("Format: A13-G13", 'warning');
-    const [start, end] = input.split('-');
-    try {
-        const startLetter = start.match(/[A-Z]/)[0], startNum = parseInt(start.match(/\d+/)[0]);
-        const endLetter = end.match(/[A-Z]/)[0];
-        let seats = [];
-        for(let i = startLetter.charCodeAt(0); i <= endLetter.charCodeAt(0); i++) {
-            seats.push(String.fromCharCode(i) + startNum);
-        }
-        const area = document.getElementById('seatsList');
-        area.value = (area.value ? area.value + '\n' : '') + seats.join('\n');
-        document.getElementById('rangeInput').value = '';
-    } catch(e) { showNotification("Invalid Range Format", 'error'); }
-};
-
-window.generateDevices = function() {
-    const base = document.getElementById('baseName').value.trim();
-    const target = document.getElementById('targetPart').value.trim();
-    const seats = document.getElementById('seatsList').value.split('\n').filter(x => x.trim());
-    if(!base || !target || seats.length === 0) return showNotification("Missing Template data!", 'warning');
-    generatedDevices = seats.map(s => base.replace(target, s.trim()));
-    document.getElementById('finalOutput').value = generatedDevices.join('\n');
-    updateITCounts();
-    showNotification(`Generated ${generatedDevices.length} device names`, 'success');
-};
-
-window.generateIPs = function() {
-    const range = document.getElementById('ipRangeInput').value.trim();
-    if(!range.includes('-')) return showNotification("Format: 10.x.x.5-10.x.x.20", 'warning');
-    try {
-        const [start, end] = range.split('-');
-        const baseIP = start.substring(0, start.lastIndexOf('.') + 1);
-        const sNum = parseInt(start.split('.').pop()), eNum = parseInt(end.split('.').pop());
-        let ips = [];
-        for(let i = sNum; i <= eNum; i++) ips.push(baseIP + i);
-        document.getElementById('ipList').value = ips.join('\n');
-        updateITCounts();
-        showNotification(`Generated ${ips.length} IPs`, 'success');
-    } catch(e) { showNotification("Invalid IP Range", 'error'); }
-};
-
-window.updateITCounts = function() {
-    document.getElementById('devCount').innerText = "Dev: " + (generatedDevices.length || 0);
-    document.getElementById('ipCount').innerText = "IPs: " + document.getElementById('ipList').value.split('\n').filter(x => x.trim()).length;
-};
-
-window.openMapper = function() {
-    const ips = document.getElementById('ipList').value.split('\n').filter(x => x.trim());
-    const seatsList = document.getElementById('seatsList').value.split('\n').filter(x => x.trim());
-    const devices = generatedDevices.length > 0 ? generatedDevices : seatsList;
-    
-    if(ips.length === 0 || devices.length === 0) return showNotification("Generate Names and IPs first!", 'warning');
-
-    const ipContainer = document.getElementById('ipSourceContainer');
-    ipContainer.innerHTML = '';
-    ips.forEach(ip => {
-        const div = document.createElement('div');
-        div.className = 'draggable-ip';
-        div.draggable = true;
-        div.innerText = ip;
-        div.id = 'ip-' + ip.replace(/\./g, '-');
-        div.ondragstart = drag;
-        ipContainer.appendChild(div);
-    });
-
-    const devContainer = document.getElementById('deviceTargetContainer');
-    devContainer.innerHTML = '';
-    devices.forEach(dev => {
-        const row = document.createElement('div');
-        row.className = 'device-row';
-        row.innerHTML = `<div style="width:150px;font-weight:bold;">${dev}</div><div class="drop-zone" id="zone-${dev}" ondrop="drop(event)" ondragover="allowDrop(event)"></div>`;
-        devContainer.appendChild(row);
-    });
-    showModal(document.getElementById('mapperOverlay'));
-};
-
 window.closeMapper = function() { hideModal(document.getElementById('mapperOverlay')); };
 window.allowDrop = function(ev) { ev.preventDefault(); ev.target.closest('.drop-zone').classList.add('drag-over'); };
 window.drag = function(ev) { ev.dataTransfer.setData("text", ev.target.id); ev.target.style.opacity = '0.5'; };
@@ -9525,7 +9480,7 @@ window.saveMapping = function() {
 };
 
 window.copyADScript = function() {
-    const data = document.getElementById('finalOutput').value.split('\n').filter(x => x.trim());
+    let data = wsLines('finalOutput'); if (!data.length) data = wsLines('devList');
     if(!data.length) return showNotification("Generate data first!", 'warning');
     const psNames = data.map(l => `"${(l.includes(',') ? l.split(',')[1] : l).trim()}"`).join(',');
     const script = `$list = @(${psNames}); $av=@(); $on=@(); $off=@(); foreach($d in $list){ if(Get-ADComputer -Filter "Name -eq '$d'" -ErrorAction SilentlyContinue){ if(Test-Connection $d -Count 1 -Quiet){Write-Host "[ON] $d" -F Green;$on+=$d}else{Write-Host "[OFF] $d" -F Red;$off+=$d} }else{Write-Host "[NA] $d" -F Yellow;$av+=$d} }; "ONLINE:\`n$($on -join "\`n")\`n\`nOFFLINE:\`n$($off -join "\`n")\`n\`nNOT IN AD:\`n$($av -join "\`n")" | Out-File "$HOME\\Desktop\\Scan_Report.txt"; Invoke-Item "$HOME\\Desktop\\Scan_Report.txt"`;
@@ -9533,24 +9488,208 @@ window.copyADScript = function() {
     showNotification("PowerShell script copied!", 'success');
 };
 
-window.copyFinal = function() {
-    const out = document.getElementById('finalOutput');
-    out.select();
-    document.execCommand('copy');
-    showNotification("Copied to clipboard!", 'success');
+let generatedDevices = [];
+function wsLines(id){return document.getElementById(id).value.split('\n').map(x=>x.trim()).filter(Boolean)}
+function wsSet(id,arr){document.getElementById(id).value=arr.join('\n')}
+function wsAppend(id,arr){const cur=wsLines(id),seen=new Set(cur.map(x=>x.toLowerCase()));let add=0,dup=0;arr.forEach(x=>{if(seen.has(x.toLowerCase())){dup++;return}seen.add(x.toLowerCase());cur.push(x);add++});wsSet(id,cur);return {add,dup}}
+function wsOctetOk(n){return Number.isInteger(n)&&n>=0&&n<=255}
+function wsParseIps(input,prefix){
+    const p=prefix.trim().replace(/\.+$/,'');
+    const out=[];
+    for(const t of input.split(/[\s,;]+/).filter(Boolean)){
+        if(/^\d{1,3}(\.\d{1,3}){3}-\d{1,3}(\.\d{1,3}){3}$/.test(t)){
+            const [a,b]=t.split('-'),base=a.substring(0,a.lastIndexOf('.')+1),s=parseInt(a.split('.').pop()),e=parseInt(b.split('.').pop());
+            if(a.substring(0,a.lastIndexOf('.'))!==b.substring(0,b.lastIndexOf('.'))||!wsOctetOk(s)||!wsOctetOk(e)||s>e)throw new Error('Invalid range: '+t);
+            for(let i=s;i<=e;i++)out.push(base+i);
+        }else if(/^\d{1,3}(\.\d{1,3}){3}$/.test(t)){
+            if(!t.split('.').every(x=>wsOctetOk(+x)))throw new Error('Invalid IP: '+t);
+            out.push(t);
+        }else if(/^\d{1,3}-\d{1,3}$/.test(t)){
+            if(!p)throw new Error('Enter the sequence first (e.g. 10.43.244.)');
+            const [s,e]=t.split('-').map(Number);
+            if(!wsOctetOk(s)||!wsOctetOk(e)||s>e)throw new Error('Invalid range: '+t);
+            for(let i=s;i<=e;i++)out.push(p+'.'+i);
+        }else if(/^\d{1,3}$/.test(t)){
+            if(!p)throw new Error('Enter the sequence first (e.g. 10.43.244.)');
+            if(!wsOctetOk(+t))throw new Error('Invalid number: '+t);
+            out.push(p+'.'+(+t));
+        }else throw new Error('Invalid entry: '+t);
+    }
+    return out;
+}
+function wsInsertSeat(base,seat){const i=base.lastIndexOf('-');return i<0?base+seat:base.slice(0,i)+seat+base.slice(i)}
+function wsParseSeats(input,base){
+    const b=base.trim(),out=[];
+    for(const t of input.split(/[\s,;]+/).filter(Boolean)){
+        const m=t.match(/^([A-Za-z])(\d+)-([A-Za-z])(\d+)$/);
+        if(m){
+            const s=m[1].toUpperCase().charCodeAt(0),e=m[3].toUpperCase().charCodeAt(0);
+            if(s>e)throw new Error('Invalid range: '+t);
+            if(!b)throw new Error('Enter the base name first (e.g. C1T-20-GBA)');
+            for(let c=s;c<=e;c++)out.push(wsInsertSeat(b,String.fromCharCode(c)+m[2]));
+        }else if(t.includes('-')||!b){
+            out.push(t);
+        }else{
+            out.push(wsInsertSeat(b,t));
+        }
+    }
+    return out;
+}
+window.wsAddIps=function(){
+    const inp=document.getElementById('ipLast');
+    if(!inp.value.trim())return;
+    try{
+        const r=wsAppend('ipList',wsParseIps(inp.value,document.getElementById('ipPrefix').value));
+        inp.value='';updateITCounts();inp.focus();
+        if(r.dup)showNotification(r.dup+' duplicate IP(s) skipped','info');
+    }catch(e){showNotification(e.message,'warning')}
 };
-
-window.resetITWorkspace = function() {
-    document.getElementById('baseName').value = '';
-    document.getElementById('targetPart').value = '';
-    document.getElementById('rangeInput').value = '';
-    document.getElementById('seatsList').value = '';
-    document.getElementById('ipRangeInput').value = '';
-    document.getElementById('ipList').value = '';
-    document.getElementById('finalOutput').value = '';
-    generatedDevices = [];
+window.wsAddSeats=function(){
+    const inp=document.getElementById('seatInput');
+    if(!inp.value.trim())return;
+    try{
+        const r=wsAppend('devList',wsParseSeats(inp.value,document.getElementById('baseName').value));
+        inp.value='';updateITCounts();inp.focus();
+        if(r.dup)showNotification(r.dup+' duplicate name(s) skipped','info');
+    }catch(e){showNotification(e.message,'warning')}
+};
+['ipLast','seatInput'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();id==='ipLast'?wsAddIps():wsAddSeats()}})});
+window.updateITCounts=function(){
+    document.getElementById('devCount').innerText="Dev: "+wsLines('devList').length;
+    document.getElementById('ipCount').innerText="IPs: "+wsLines('ipList').length;
+};
+window.wsPair=function(){
+    const ips=wsLines('ipList'),names=wsLines('devList');
+    if(!ips.length||!names.length)return showNotification('Add IPs and names first','warning');
+    const n=Math.min(ips.length,names.length),out=[];
+    for(let i=0;i<n;i++)out.push(ips[i]+','+names[i]);
+    document.getElementById('finalOutput').value=out.join('\n');
+    if(ips.length!==names.length)showNotification('Counts differ ('+ips.length+' IPs, '+names.length+' names). Paired '+n+'.','info');
+    else showNotification('Paired '+n+' devices','success');
+};
+function wsCopyText(text,msg){
+    if(!text)return showNotification('Nothing to copy','warning');
+    const done=()=>showNotification(msg,'success');
+    const fb=()=>{const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){showNotification('Copy failed','error')}t.remove()};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,fb);else fb();
+}
+window.wsCopy=function(kind){
+    if(kind==='ips')return wsCopyText(wsLines('ipList').join('\n'),'IPs copied');
+    if(kind==='names')return wsCopyText(wsLines('devList').join('\n'),'Names copied');
+    let lines=wsLines('finalOutput');
+    if(!lines.length){const ips=wsLines('ipList'),names=wsLines('devList');for(let i=0;i<Math.min(ips.length,names.length);i++)lines.push(ips[i]+','+names[i])}
+    wsCopyText(lines.join('\n'),'IP,Name copied');
+};
+window.copyFinal=function(){wsCopy('both')};
+window.openMapper=function(){
+    const ips=wsLines('ipList'),devices=wsLines('devList');
+    if(ips.length===0||devices.length===0)return showNotification("Add IPs and names first!",'warning');
+    const ipContainer=document.getElementById('ipSourceContainer');
+    ipContainer.innerHTML='';
+    ips.forEach(ip=>{
+        const div=document.createElement('div');
+        div.className='draggable-ip';div.draggable=true;div.innerText=ip;
+        div.id='ip-'+ip.replace(/\./g,'-');div.ondragstart=drag;
+        ipContainer.appendChild(div);
+    });
+    const devContainer=document.getElementById('deviceTargetContainer');
+    devContainer.innerHTML='';
+    devices.forEach(dev=>{
+        const row=document.createElement('div');
+        row.className='device-row';
+        row.innerHTML=`<div style="width:150px;font-weight:bold;">${dev}</div><div class="drop-zone" id="zone-${dev}" ondrop="drop(event)" ondragover="allowDrop(event)"></div>`;
+        devContainer.appendChild(row);
+    });
+    showModal(document.getElementById('mapperOverlay'));
+};
+window.resetITWorkspace=function(){
+    ['ipPrefix','ipLast','ipList','baseName','seatInput','devList','finalOutput','wsLabel'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=''});
+    wsCancelEdit(true);
     updateITCounts();
 };
+
+let wsSets=[];
+function wsCreds(){const u=users[currentUser.email];return {username:currentUser.email,password:u&&u.password}}
+async function wsLoad(){
+    if(!currentUser)return [];
+    try{
+        const {data,error}=await supabaseClient.rpc('get_it_ws',{payload:wsCreds()});
+        if(error)throw new Error(error.message);
+        wsSets=Array.isArray(data)?data:[];
+    }catch(e){console.error('IT Workspace load failed',e);showNotification('Could not load saved lists: '+e.message,'error')}
+    return wsSets;
+}
+async function wsPersist(sets){
+    const {error}=await supabaseClient.rpc('save_it_ws',{payload:{...wsCreds(),sets}});
+    if(error)throw new Error(error.message);
+    wsSets=sets;
+}
+function wsEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+window.renderWsSets=async function(){
+    const box=document.getElementById('wsSavedList');if(!box)return;
+    await wsLoad();
+    if(!wsSets.length){box.innerHTML='<p class="prompt-message" style="margin:0;">No saved lists yet.</p>';return}
+    box.innerHTML=wsSets.slice().sort((a,b)=>(b.ts||0)-(a.ts||0)).map(s=>{
+        const d=new Date(s.ts||Date.now()),when=d.toLocaleDateString('en-GB')+' '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        const prev=(s.pairs&&s.pairs.length?s.pairs:[...(s.ips||[]),...(s.names||[])]).slice(0,3).map(wsEsc).join(' &nbsp;·&nbsp; ');
+        return `<div class="ws-item"><div class="ws-item-main"><div class="ws-item-title"><b>${wsEsc(s.label||'Untitled')}</b><span class="ws-sub">${when} · ${(s.ips||[]).length} IPs · ${(s.names||[]).length} names</span></div><div class="ws-item-prev">${prev}</div></div><div class="ws-item-btns"><button type="button" class="ws-ib" title="Copy IP,Name" onclick="wsCopySet('${s.id}')"><i class="fa-solid fa-copy"></i></button><button type="button" class="ws-ib" title="Edit" onclick="wsEditSet('${s.id}')"><i class="fa-solid fa-pen"></i></button><button type="button" class="ws-ib ws-del" title="Delete" onclick="wsDeleteSet('${s.id}')"><i class="fa-solid fa-trash"></i></button></div></div>`;
+    }).join('');
+};
+window.wsSave=async function(){
+    const ips=wsLines('ipList'),names=wsLines('devList'),pairs=wsLines('finalOutput');
+    if(!ips.length&&!names.length&&!pairs.length)return showNotification('Nothing to save','warning');
+    const btn=document.getElementById('wsSaveBtn');btn.disabled=true;
+    try{
+        const sets=(await wsLoad()).slice(),editId=document.getElementById('wsEditingId').value,label=document.getElementById('wsLabel').value.trim();
+        const rec={id:editId||('ws_'+Date.now()+'_'+Math.floor(Math.random()*1000)),ts:Date.now(),label,prefix:document.getElementById('ipPrefix').value.trim(),base:document.getElementById('baseName').value.trim(),ips,names,pairs};
+        const i=sets.findIndex(x=>x.id===rec.id);
+        if(i>=0)sets[i]=rec;else sets.push(rec);
+        await wsPersist(sets);
+        showNotification(editId?'List updated':'List saved','success');
+        wsCancelEdit(true);
+        await renderWsSets();
+    }catch(e){showNotification('Could not save: '+e.message,'error')}finally{btn.disabled=false}
+};
+window.wsEditSet=function(id){
+    const s=wsSets.find(x=>x.id===id);if(!s)return;
+    document.getElementById('ipPrefix').value=s.prefix||'';
+    document.getElementById('baseName').value=s.base||'';
+    wsSet('ipList',s.ips||[]);wsSet('devList',s.names||[]);wsSet('finalOutput',s.pairs||[]);
+    document.getElementById('wsLabel').value=s.label||'';
+    document.getElementById('wsEditingId').value=id;
+    document.getElementById('wsCancelBtn').style.display='';
+    document.getElementById('wsSaveBtn').innerHTML='<i class="fa-solid fa-floppy-disk"></i> Update list';
+    updateITCounts();
+    document.getElementById('finalOutput').scrollIntoView({behavior:'smooth',block:'center'});
+};
+window.wsCancelEdit=function(keepFields){
+    document.getElementById('wsEditingId').value='';
+    document.getElementById('wsCancelBtn').style.display='none';
+    document.getElementById('wsSaveBtn').innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save to my account';
+    if(keepFields!==true){/* explicit cancel keeps the fields so nothing typed is lost */}
+    document.getElementById('wsLabel').value=keepFields===true?'':document.getElementById('wsLabel').value;
+};
+window.wsDeleteSet=function(id){
+    confirmAction('Delete this saved list?',async()=>{
+        try{
+            const sets=(await wsLoad()).filter(x=>x.id!==id);
+            await wsPersist(sets);
+            if(document.getElementById('wsEditingId').value===id)wsCancelEdit(true);
+            showNotification('List deleted','success');
+            renderWsSets();
+        }catch(e){showNotification('Could not delete: '+e.message,'error')}
+    });
+};
+window.wsCopySet=function(id){
+    const s=wsSets.find(x=>x.id===id);if(!s)return;
+    let lines=s.pairs&&s.pairs.length?s.pairs:[];
+    if(!lines.length){for(let i=0;i<Math.min((s.ips||[]).length,(s.names||[]).length);i++)lines.push(s.ips[i]+','+s.names[i])}
+    wsCopyText(lines.join('\n'),'IP,Name copied');
+};
+const _rdwOrig=renderDailyWorkEntries;
+renderDailyWorkEntries=async function(){try{renderWsSets()}catch(e){}return _rdwOrig.apply(this,arguments)};
+updateITCounts();
+
 const userSearchInput = document.getElementById("userSearchInput"); if (userSearchInput) { userSearchInput.addEventListener('input', function() { const filter = this.value.toLowerCase(); const rows = document.querySelectorAll("#usersTable tbody tr"); rows.forEach(row => { const userInfo = row.getElementsByTagName("td")[2]?.textContent.toLowerCase() || ""; row.style.display = userInfo.includes(filter) ? "" : "none"; }); }); }
 const permReportSearchInput = document.getElementById("permReportSearchInput"); if (permReportSearchInput) { permReportSearchInput.addEventListener('input', filterPermissionsReport); }
 const permissionsAccessReportContainer = document.getElementById("permissionsAccessReportContainer"); if (permissionsAccessReportContainer) { permissionsAccessReportContainer.addEventListener('click', handlePermissionsReportClick); }
@@ -10290,15 +10429,23 @@ var DS={main:'Main',keys:'Keys',disks:'Disks',health:'Health',bitlocker:'BitLock
 var STL={success:['Uploaded','#0f7a4f','fa-circle-check'],failed:['Failed','#c42b31','fa-circle-xmark'],missing:['Not received','#b45309','fa-triangle-exclamation'],skipped:['Skipped','#4b5563','fa-forward']};var STD={success:['Uploaded','#4ade80','fa-circle-check'],failed:['Failed','#ff6b70','fa-circle-xmark'],missing:['Not received','#fbbf24','fa-triangle-exclamation'],skipped:['Skipped','#9ca3af','fa-forward']};
 function esc(x){return typeof escapeHtml==='function'?escapeHtml(String(x==null?'':x)):String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function open(){
-var dk=document.body.classList.contains('dark-mode'),ST=dk?STD:STL,C=dk?{bg:'#16213a',fg:'#eef3ff',sub:'#b9c6e4',line:'rgba(255,255,255,.14)',nw:'rgba(56,189,248,.14)',bt:'#273656'}:{bg:'#ffffff',fg:'#111827',sub:'#4b5563',line:'rgba(0,0,0,.12)',nw:'rgba(14,165,233,.10)',bt:'#e5e7eb'};
-var s=seen();var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px';
-var bx=document.createElement('div');bx.style.cssText='background:'+C.bg+';color:'+C.fg+';border-radius:12px;width:min(640px,100%);max-height:80vh;max-height:80dvh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.35)';
-var rows=items.length?items.map(function(x){var m=ST[x.status]||[x.status,'#6b7280','fa-circle-info'];var nw=x.id>s&&x.status!=='skipped';return '<div style="padding:10px 14px;border-bottom:1px solid '+C.line+';'+(nw?'background:'+C.nw+';':'')+'"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><b style="color:'+m[1]+'"><i class="fa-solid '+m[2]+'"></i> '+esc(m[0])+' · '+esc(DS[x.dataset]||x.dataset)+(x.rows!=null&&x.status==='success'?' · '+x.rows+' rows':'')+'</b><small style="color:'+C.sub+'">'+esc(when(x.created_at))+'</small></div>'+(x.details?'<div style="font-size:.9em;margin-top:4px;white-space:pre-wrap;word-break:break-word;color:'+C.fg+'">'+esc(x.details)+'</div>':'')+(x.file_name?'<div style="font-size:.8em;color:'+C.sub+';margin-top:2px;word-break:break-word">'+esc(x.file_name)+'</div>':'')+'</div>'}).join(''):'<div style="padding:24px;text-align:center;color:'+C.sub+'">No auto report activity yet.</div>';
-bx.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid '+C.line+'"><b style="color:'+C.fg+';font-size:1.05em"><i class="fa-solid fa-bell"></i> Auto report results</b><span style="display:flex;gap:10px;flex:0 0 auto"><button type="button" id="arRef" class="custom-btn" style="padding:4px 10px;margin:0;background:'+C.bt+';color:'+C.fg+'"><i class="fa-solid fa-rotate-right"></i></button><button type="button" id="arX" class="custom-btn" style="padding:4px 10px;background:'+C.bt+';color:'+C.fg+'"><i class="fa-solid fa-xmark"></i></button></span></div><div style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-height:0;overscroll-behavior:contain">'+rows+'</div>';
+var dk=document.body.classList.contains('dark-mode'),ST=dk?STD:STL;
+var C=dk?{bg:'#121a2e',card:'#1a2440',fg:'#eef3ff',sub:'#a9b7d6',line:'rgba(255,255,255,.09)',nw:'rgba(56,189,248,.16)',bt:'rgba(255,255,255,.08)',chip:'rgba(255,255,255,.08)'}:{bg:'#f4f6fb',card:'#ffffff',fg:'#111827',sub:'#5b6477',line:'rgba(0,0,0,.08)',nw:'rgba(14,165,233,.12)',bt:'rgba(0,0,0,.06)',chip:'rgba(0,0,0,.06)'};
+var s=seen();
+var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(5,10,25,.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:12px';
+var bx=document.createElement('div');bx.style.cssText='background:'+C.bg+';color:'+C.fg+';border-radius:18px;width:min(580px,100%);max-height:84vh;max-height:84dvh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.45);border:1px solid '+C.line;
+var ok=items.filter(function(x){return x.status==='success'}).length,bad=items.filter(function(x){return x.status==='failed'||x.status==='missing'}).length;
+var list=items.length?items.map(function(x){
+var m=ST[x.status]||[x.status,'#6b7280','fa-circle-info'];var nw=x.id>s&&x.status!=='skipped';
+var chips=(x.rows!=null&&x.status==='success'?'<span style="background:'+C.chip+';padding:2px 9px;border-radius:20px;font-size:.74em;font-weight:600">'+x.rows+' rows</span>':'')+(x.file_name?'<span style="background:'+C.chip+';padding:2px 9px;border-radius:20px;font-size:.74em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr" title="'+esc(x.file_name)+'">'+esc(x.file_name)+'</span>':'');
+return '<div class="arItem" style="display:flex;gap:12px;padding:12px 14px;margin:0 12px 10px;border-radius:14px;background:'+(nw?C.nw:C.card)+';border:1px solid '+C.line+';border-left:4px solid '+m[1]+'"><div style="flex:none;width:38px;height:38px;border-radius:50%;background:'+m[1]+'26;color:'+m[1]+';display:flex;align-items:center;justify-content:center;font-size:1.05em"><i class="fa-solid '+m[2]+'"></i></div><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:.97em">'+esc(DS[x.dataset]||x.dataset)+' <span style="color:'+m[1]+';font-weight:600;font-size:.85em">· '+esc(m[0])+'</span></b><small style="color:'+C.sub+';white-space:nowrap">'+esc(when(x.created_at))+'</small></div>'+(chips?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+chips+'</div>':'')+(x.details?'<div class="arDet" style="font-size:.84em;margin-top:7px;color:'+C.sub+';line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;cursor:pointer" title="Tap to expand">'+esc(x.details)+'</div>':'')+'</div></div>'}).join(''):'<div style="padding:34px 20px;text-align:center;color:'+C.sub+'"><i class="fa-regular fa-bell-slash" style="font-size:2em;display:block;margin-bottom:10px"></i>No auto report activity yet.</div>';
+var bs='width:36px;height:36px;border-radius:50%;border:none;background:'+C.bt+';color:'+C.fg+';cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:.95em;padding:0;margin:0;min-height:0;box-shadow:none';
+bx.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 16px 12px"><div><div style="font-weight:700;font-size:1.08em"><i class="fa-solid fa-bell" style="color:var(--primary-accent-color,#6366f1);margin-right:8px"></i>Report results</div><div style="font-size:.78em;color:'+C.sub+';margin-top:3px">'+ok+' uploaded'+(bad?' · <span style="color:'+ST.failed[1]+'">'+bad+' need attention</span>':'')+'</div></div><div style="display:flex;gap:10px;flex:none"><button type="button" id="arRef" title="Refresh" style="'+bs+'"><i class="fa-solid fa-rotate-right"></i></button><button type="button" id="arX" title="Close" style="'+bs+'"><i class="fa-solid fa-xmark"></i></button></div></div><div style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-height:0;overscroll-behavior:contain;padding-bottom:4px">'+list+'</div>';
 ov.appendChild(bx);document.body.appendChild(ov);
 function close(){ov.remove()}
 ov.addEventListener('click',function(e){if(e.target===ov)close()});bx.querySelector('#arX').onclick=close;
 bx.querySelector('#arRef').onclick=async function(){await load(true);close();open()};
+bx.addEventListener('click',function(e){var d=e.target.closest&&e.target.closest('.arDet');if(d){var on=d.style.webkitLineClamp==='unset';d.style.webkitLineClamp=on?'2':'unset';d.style.overflow=on?'hidden':'visible'}});
 var mx=items.reduce(function(a,x){return Math.max(a,x.id)},0);if(mx>s){setSeen(mx);paint()}
 }
 btn.addEventListener('click',async function(){await load(true);open()});
@@ -11360,7 +11507,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261206212500';
+var APP_VERSION='20261207101500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}

@@ -4024,3 +4024,32 @@ begin
   end if;
   return jsonb_build_object('id', v_id);
 end $function$;
+
+create table if not exists public.it_ws_sets (
+  username text primary key,
+  sets jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.it_ws_sets enable row level security;
+
+create or replace function public.get_it_ws(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'itWorkspace', 'visible') then raise exception 'Permission denied'; end if;
+  return coalesce((select sets from it_ws_sets where username = payload->>'username'), '[]'::jsonb);
+end $$;
+
+create or replace function public.save_it_ws(payload jsonb) returns jsonb
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'itWorkspace', 'visible') then raise exception 'Permission denied'; end if;
+  if jsonb_typeof(payload->'sets') <> 'array' then raise exception 'Invalid data'; end if;
+  if jsonb_array_length(payload->'sets') > 300 then raise exception 'Too many saved lists'; end if;
+  if length((payload->'sets')::text) > 2000000 then raise exception 'Data too large'; end if;
+  insert into it_ws_sets(username, sets, updated_at) values (payload->>'username', payload->'sets', now())
+  on conflict (username) do update set sets = excluded.sets, updated_at = now();
+  return jsonb_build_object('status', 'success');
+end $$;
+
+grant execute on function public.get_it_ws(jsonb) to anon, authenticated;
+grant execute on function public.save_it_ws(jsonb) to anon, authenticated;
