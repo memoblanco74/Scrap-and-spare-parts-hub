@@ -4240,3 +4240,154 @@ $b$;
 
 drop trigger if exists trg_notify_push_on_auto_log on public.dl_auto_log;
 create trigger trg_notify_push_on_auto_log after insert or update of status on public.dl_auto_log for each row execute function public.notify_push_on_auto_log();
+
+alter table public.installed_computers add column if not exists app_ids integer[] not null default '{}';
+drop table if exists public.installed_app_items;
+drop index if exists public.installed_computers_batch_idx;
+
+create or replace function public.installed_apps_chunk(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare v_batch uuid := (payload->>'batchId')::uuid; v_n bigint;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then raise exception 'Permission denied'; end if;
+  if not exists (select 1 from installed_batches where id = v_batch and active = false and uploaded_by = payload->>'username') then raise exception 'Invalid batch'; end if;
+  insert into installed_app_defs(name, version)
+  select distinct a->>0, coalesce(a->>1,'') from jsonb_array_elements(payload->'computers') e cross join lateral jsonb_array_elements(coalesce(e->'a','[]'::jsonb)) a where a->>0 is not null
+  on conflict do nothing;
+  with e as (
+    select x, public._dl_good_serial(x->>'s') g, lower(trim(coalesce(x->>'s',''))) sl, lower(x->>'c') nl,
+      coalesce((select array_agg(distinct d.id) from jsonb_array_elements(coalesce(x->'a','[]'::jsonb)) a join installed_app_defs d on d.name = a->>0 and d.version = coalesce(a->>1,'')), '{}'::int[]) ids
+    from jsonb_array_elements(payload->'computers') x
+  ), ins as (
+    insert into installed_computers(batch_id, name, name_lc, serial, serial_lc, scan_date, app_ids, app_count)
+    select v_batch, x->>'c', nl, case when g then trim(x->>'s') end, case when g then sl end, nullif(x->>'d','')::timestamp, ids, coalesce(array_length(ids,1),0) from e
+    on conflict do nothing
+    returning app_count
+  )
+  select coalesce(sum(app_count),0) into v_n from ins;
+  return jsonb_build_object('apps', v_n);
+end;
+$function$;
+
+create or replace function public.installed_apps_merge_chunk(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare v_batch uuid; e jsonb; v_id bigint; v_scan timestamp; v_new timestamp; v_s text; v_ids int[]; v_added int := 0; v_updated int := 0; v_skipped int := 0;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
+    raise exception 'Permission denied';
+  end if;
+  select id into v_batch from installed_batches where active limit 1;
+  if v_batch is null then raise exception 'No report uploaded yet. Use Upload first.'; end if;
+  insert into installed_app_defs(name, version)
+  select distinct a->>0, coalesce(a->>1,'')
+  from jsonb_array_elements(payload->'computers') c
+  cross join lateral jsonb_array_elements(coalesce(c->'a','[]'::jsonb)) a
+  where a->>0 is not null
+  on conflict do nothing;
+  for e in select * from jsonb_array_elements(payload->'computers') loop
+    v_new := nullif(e->>'d','')::timestamp;
+    v_s := case when public._dl_good_serial(e->>'s') then lower(trim(e->>'s')) end;
+    v_id := null; v_scan := null;
+    select coalesce(array_agg(distinct d.id), '{}'::int[]) into v_ids from jsonb_array_elements(coalesce(e->'a','[]'::jsonb)) a join installed_app_defs d on d.name = a->>0 and d.version = coalesce(a->>1,'');
+    if v_s is not null then
+      select ic.id, ic.scan_date into v_id, v_scan from installed_computers ic where ic.batch_id = v_batch and ic.serial_lc = v_s limit 1;
+      if v_id is null then
+        select ic.id, ic.scan_date into v_id, v_scan from installed_computers ic where ic.batch_id = v_batch and ic.serial_lc is null and ic.name_lc = lower(e->>'c') limit 1;
+      end if;
+    else
+      select ic.id, ic.scan_date into v_id, v_scan from installed_computers ic where ic.batch_id = v_batch and ic.name_lc = lower(e->>'c') order by (ic.serial_lc is null) desc, ic.id limit 1;
+    end if;
+    if v_id is null then
+      insert into installed_computers(batch_id, name, name_lc, serial, serial_lc, scan_date, app_ids, app_count)
+      values (v_batch, e->>'c', lower(e->>'c'), case when v_s is not null then trim(e->>'s') end, v_s, v_new, v_ids, coalesce(array_length(v_ids,1),0))
+      returning id into v_id;
+      v_added := v_added + 1;
+    elsif v_scan is null or v_new is null or v_new >= v_scan then
+      update installed_computers set name = e->>'c', name_lc = lower(e->>'c'), serial = coalesce(case when v_s is not null then trim(e->>'s') end, serial), serial_lc = coalesce(v_s, serial_lc), scan_date = v_new, app_ids = v_ids, app_count = coalesce(array_length(v_ids,1),0) where id = v_id;
+      v_updated := v_updated + 1;
+    else
+      v_skipped := v_skipped + 1;
+      continue;
+    end if;
+    if v_s is not null then
+      delete from installed_computers c where c.batch_id = v_batch and c.serial_lc is null and c.name_lc = lower(e->>'c') and c.id <> v_id;
+    end if;
+  end loop;
+  return jsonb_build_object('added', v_added, 'updated', v_updated, 'skipped', v_skipped);
+end;
+$function$;
+
+create or replace function public.installed_apps_of(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare c record;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'installedApps', 'visible') then raise exception 'Permission denied'; end if;
+  select ic.* into c from installed_computers ic join installed_batches b on b.id = ic.batch_id and b.active where ic.id = (payload->>'computerId')::bigint;
+  if not found then return jsonb_build_object('found', false); end if;
+  return jsonb_build_object('found', true, 'name', c.name, 'serial', c.serial, 'scanDate', c.scan_date, 'apps', coalesce((select jsonb_agg(jsonb_build_object('n', d.name, 'v', d.version) order by lower(d.name)) from unnest(c.app_ids) u(aid) join installed_app_defs d on d.id = u.aid), '[]'::jsonb));
+end;
+$function$;
+
+create or replace function public.installed_apps_cleanup(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare v_ids bigint[]; v_left int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
+    raise exception 'Permission denied';
+  end if;
+  select array_agg(c.id) into v_ids from (
+    select c.id from installed_computers c join installed_batches b on b.id = c.batch_id
+    where b.active = false and b.created_at < now() - interval '30 minutes' or (b.active = false and b.computers > 0)
+    limit 800) c;
+  if v_ids is not null then
+    delete from installed_computers where id = any(v_ids);
+  end if;
+  select count(*) into v_left from installed_computers c join installed_batches b on b.id = c.batch_id
+    where b.active = false and (b.computers > 0 or b.created_at < now() - interval '30 minutes');
+  if v_left = 0 then
+    delete from installed_batches where active = false and (computers > 0 or created_at < now() - interval '30 minutes');
+    delete from installed_app_defs where id not in (select distinct unnest(app_ids) from installed_computers);
+  end if;
+  return jsonb_build_object('remaining', v_left);
+end;
+$function$;
+
+create or replace function public.installed_apps_merge_finish(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $function$
+declare v_batch uuid; v_c int; v_a bigint;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
+    raise exception 'Permission denied';
+  end if;
+  select id into v_batch from installed_batches where active limit 1;
+  if v_batch is null then raise exception 'No report uploaded yet. Use Upload first.'; end if;
+  select count(*), coalesce(sum(app_count),0) into v_c, v_a from installed_computers where batch_id = v_batch;
+  update installed_batches set computers = v_c, apps = v_a, created_at = now(), uploaded_by = payload->>'username',
+    file_name = coalesce(payload->>'fileName', file_name) || ' (update)' where id = v_batch;
+  delete from installed_app_defs where id not in (select distinct unnest(app_ids) from installed_computers);
+  return jsonb_build_object('computers', v_c, 'apps', v_a);
+end;
+$function$;
+
+create or replace function public._dl_repoint(p_old text, p_new text, p_new_name text) returns void language plpgsql security definer set search_path to 'public' as $function$
+begin
+  if p_old is null or p_new is null or p_old = p_new then return; end if;
+  update dl_keys k set name_lc = p_new from dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old
+    and not exists (select 1 from dl_keys k2 where k2.batch_id = k.batch_id and k2.name_lc = p_new);
+  delete from dl_keys k using dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old;
+  update dl_bitlocker k set name_lc = p_new from dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old
+    and not exists (select 1 from dl_bitlocker k2 where k2.batch_id = k.batch_id and k2.name_lc = p_new);
+  delete from dl_bitlocker k using dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old;
+  update dl_disks k set name_lc = p_new from dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old
+    and not exists (select 1 from dl_disks k2 where k2.batch_id = k.batch_id and k2.name_lc = p_new);
+  delete from dl_disks k using dl_batches b where b.id = k.batch_id and b.active and k.name_lc = p_old;
+  update installed_computers c set name_lc = p_new, name = coalesce(p_new_name, c.name) from installed_batches ib where ib.id = c.batch_id and ib.active and c.name_lc = p_old
+    and not exists (select 1 from installed_computers c2 where c2.batch_id = c.batch_id and c2.name_lc = p_new);
+  delete from installed_computers c using installed_batches ib where ib.id = c.batch_id and ib.active and c.name_lc = p_old;
+end $function$;
+
+do $p$
+declare d text;
+begin
+  d := pg_get_functiondef('public.dl_device(jsonb)'::regprocedure);
+  if d like '%installed_app_items%' then
+    d := replace(d, 'select ic2.id, ic2.name, ic2.scan_date into ic from', 'select ic2.id, ic2.name, ic2.scan_date, ic2.app_ids into ic from');
+    d := replace(d, 'from installed_app_items i join installed_app_defs d on d.id = i.app_id where i.computer_id = ic.id;', 'from unnest(ic.app_ids) u(aid) join installed_app_defs d on d.id = u.aid;');
+    execute d;
+  end if;
+end $p$;
