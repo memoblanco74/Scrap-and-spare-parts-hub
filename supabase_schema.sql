@@ -4391,3 +4391,5 @@ begin
     execute d;
   end if;
 end $p$;
+
+drop index if exists public.dl_disks_name_idx;
