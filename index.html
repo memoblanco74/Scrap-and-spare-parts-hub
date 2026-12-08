@@ -10685,7 +10685,7 @@ h+=sec('fa-id-card','Identity',cell('Computer Name',escapeHtml(dash(m.name)))+ce
 h+=sec('fa-user','User',cell('User',escapeHtml(dash(String(m.user||'').replace(/\s*\(locked\)\s*$/i,''))))+cell('Display Name',escapeHtml(dash(m.display_name))));
 h+=sec('fa-microchip','System',cell('Windows',escapeHtml(dash(m.os)))+cell('SP / Release',escapeHtml(dash(m.release)))+cell('O/S Architecture',escapeHtml(dash(k.arch)))+cell('RAM',escapeHtml(dash(m.memory)))+cell('Activation Key',k.key?'<div style="display:flex;align-items:center;gap:8px;"><span style="user-select:all;min-width:0;word-break:break-all;">'+escapeHtml(k.key)+'</span><button type="button" class="custom-btn dl-copy" data-v="'+escapeHtml(k.key)+'" title="Copy" style="padding:2px 8px;flex:0 0 auto;"><i class="fa-regular fa-copy"></i></button></div>':'-',true));
 h+=sec('fa-network-wired','Network & Scan',cell('MAC',escapeHtml(dash(m.mac)))+cell('IP Address',escapeHtml(dash(m.ip)))+cell('Last Scanned',escapeHtml(fd(m.scan))));
-h+=sec('fa-shield-halved','Security',cell('TPM State',escapeHtml(dash(m.tpm_state)))+cell('TPM Version',escapeHtml(dash(m.tpm_version))));
+h+=sec('fa-shield-alt','Security',cell('TPM State',escapeHtml(dash(m.tpm_state)))+cell('TPM Version',escapeHtml(dash(m.tpm_version))));
 h+='</div>';
 h+='<h4 style="margin:18px 0 8px;"><i class="fa-solid fa-hard-drive" style="color:var(--primary-accent-color);"></i> Disks</h4>';
 if(d.disks&&d.disks.length){
@@ -11610,7 +11610,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261208012000';
+var APP_VERSION='20261208080500';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
