@@ -1,10 +1,10 @@
 var BACKUP_FOLDER_ID="1s-bB_CfYAUSMoh462P6QjPeOkDrTotEv";
 const SUPABASE_URL = "https://auurmvfaqkxaxowxoqkl.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF1dXJtdmZhcWt4YXhvd3hvcWtsIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NzY2OTgyNCwiZXhwIjoyMDkzMjQ1ODI0fQ.q7QhImOJu--YdHZo4KIi4Cm2PVoHriJBiInLbGMuS9c";
 
 // دالة أساسية للاتصال بقاعدة البيانات
 
 function supabaseRequest(endpoint, method = "GET", payload = null) {
+  var SUPABASE_KEY = bkKey();
   var url = SUPABASE_URL + "/rest/v1/" + endpoint;
   var headers = {
     "apikey": SUPABASE_KEY,
