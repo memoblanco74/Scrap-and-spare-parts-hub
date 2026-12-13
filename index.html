@@ -8109,6 +8109,17 @@ async function prepareVendorTicketEmail(d,providerEmail,searched){
     showNotification('Email draft downloaded. Open the file and the email opens in Outlook with the message and table already inside, no paste needed.','success');
     try{logActivity('Prepare Vendor Email','Provider: '+(d.provider||'-')+' | SN: '+sn+' | To: '+toAddr)}catch(e){}
 }
+function fmtRemaining(today,end){
+    let m=(end.getFullYear()-today.getFullYear())*12+(end.getMonth()-today.getMonth());
+    const at=n=>{const d=new Date(today.getFullYear(),today.getMonth()+n,1);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(today.getDate(),last));return d};
+    if(at(m)>end)m--;
+    if(m<0)m=0;
+    const days=Math.round((end.getTime()-at(m).getTime())/86400000);
+    const p=[];
+    if(m>0)p.push(m+(m===1?' Month':' Months'));
+    if(days>0||!p.length)p.push(days+(days===1?' Day':' Days'));
+    return p.join(' ');
+}
 function computeWarrantyStatus(receiveDateStr,warrantyYears){
     if(!receiveDateStr||!warrantyYears)return{status:'Unknown',remainingDays:0,endOfWarranty:'-'};
     const receiveDate=new Date(receiveDateStr);
@@ -8119,7 +8130,7 @@ function computeWarrantyStatus(receiveDateStr,warrantyYears){
     const today=new Date();today.setHours(0,0,0,0);
     const endCmp=new Date(endDate);endCmp.setHours(0,0,0,0);
     const daysDiff=Math.ceil((endCmp.getTime()-today.getTime())/(1000*3600*24));
-    if(daysDiff>0)return{status:'In Warranty',remainingDays:daysDiff,endOfWarranty};
+    if(daysDiff>0)return{status:'In Warranty',remainingDays:daysDiff,remainingText:fmtRemaining(today,endCmp),endOfWarranty};
     return{status:'Out of Warranty',remainingDays:0,endOfWarranty};
 }
 async function checkWarrantyStatus(){
@@ -8145,7 +8156,7 @@ async function checkWarrantyStatus(){
                     if(match)providerEmail=match.provider_email||providerEmail;
                 }
             }catch(e){}
-            const{status,remainingDays,endOfWarranty}=computeWarrantyStatus(d.dis,d.warranty_years);
+            const{status,remainingDays,remainingText,endOfWarranty}=computeWarrantyStatus(d.dis,d.warranty_years);
             const statusColor=status.includes('Out')?'var(--danger-color)':(status==='Unknown'?'var(--secondary-color)':'var(--success-color)');
             const canEdit=currentUser&&currentUser.permissions.warrantyCheck&&currentUser.permissions.warrantyCheck.canEdit;
             const canDelete=currentUser&&currentUser.permissions.warrantyCheck&&currentUser.permissions.warrantyCheck.canDelete;
@@ -8155,7 +8166,7 @@ async function checkWarrantyStatus(){
             {const parts=String(d.serial_number||'').split('/').map(x=>x.trim()).filter(Boolean);const others=parts.filter(x=>x.toLowerCase()!==sLow);html+='<div style="grid-column:1/-1;"><span style="color:var(--secondary-color);">Serial Number:</span> <strong>'+escapeHtml(d.serial_number||'-')+'</strong>'+(parts.length>1&&others.length?'<div style="margin-top:6px; padding:8px 10px; border-radius:6px; background:rgba(255,193,7,0.15); border:1px solid var(--warning-color);"><i class="fa-solid fa-circle-info"></i> This device has more than one serial. Other serial: <strong>'+others.map(x=>escapeHtml(x)).join(' / ')+'</strong></div>':'')+(records.length>1?'<div style="margin-top:6px; color:var(--secondary-color);">'+records.length+' records matched this serial, showing the first one.</div>':'')+'</div>';}
             html+='<div><span style="color:var(--secondary-color);">Status:</span> <strong style="color:'+statusColor+'; background:rgba(0,0,0,0.1); padding:4px 10px; border-radius:6px; border:1px solid '+statusColor+';">'+escapeHtml(status)+'</strong></div>';
             html+='<div><span style="color:var(--secondary-color);">End Date:</span> <strong>'+escapeHtml(endOfWarranty)+'</strong></div>';
-            if(remainingDays>0)html+='<div><span style="color:var(--secondary-color);">Remaining Days:</span> <strong>'+remainingDays+' Days</strong></div>';
+            if(remainingDays>0)html+='<div><span style="color:var(--secondary-color);">Remaining Days:</span> <strong title="'+remainingDays+' Days in total">'+escapeHtml(remainingText||(remainingDays+' Days'))+'</strong></div>';
             html+='<div><span style="color:var(--secondary-color);">Warranty Years:</span> <strong>'+escapeHtml(d.warranty_years||0)+' Years</strong></div>';
             html+='<div style="grid-column:1/-1; background:var(--tertiary-bg-color); padding:15px; border-radius:8px; border-left:4px solid var(--primary-accent-color); margin-top:5px;">';
             html+='<div style="margin-bottom:8px;"><i class="fa-solid fa-building" style="color:var(--secondary-color); margin-right:5px;"></i><strong>Provider:</strong> '+escapeHtml(d.provider||'Not Specified')+'</div>';
@@ -8469,8 +8480,8 @@ async function loadWarrantyWidget(){
         const{data:records,error}=await Promise.race([req,new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timed out. Try refreshing.')),25000))]);
         if(error)throw error;
         const expiring=(records||[]).map(d=>{
-            const{status,remainingDays,endOfWarranty}=computeWarrantyStatus(d.dis,d.warranty_years);
-            return{...d,_status:status,_remainingDays:remainingDays,_endOfWarranty:endOfWarranty};
+            const{status,remainingDays,remainingText,endOfWarranty}=computeWarrantyStatus(d.dis,d.warranty_years);
+            return{...d,_status:status,_remainingDays:remainingDays,_remainingText:remainingText,_endOfWarranty:endOfWarranty};
         }).filter(d=>d._status==='In Warranty'&&d._remainingDays>0&&d._remainingDays<=30)
           .sort((a,b)=>a._remainingDays-b._remainingDays);
         if(expiring.length===0){
@@ -8480,7 +8491,7 @@ async function loadWarrantyWidget(){
         let html='<div class="table-container" style="max-height:320px;"><table><thead><tr><th>Serial Number</th><th>Item</th><th>Model</th><th>Provider</th><th>End Date</th><th>Days Left</th></tr></thead><tbody>';
         expiring.forEach(d=>{
             const badgeColor=d._remainingDays<=7?'var(--danger-color)':'var(--warning-color)';
-            html+='<tr><td>'+escapeHtml(d.serial_number||'-')+'</td><td>'+escapeHtml(d.item||'-')+'</td><td>'+escapeHtml(d.asset_description||'-')+'</td><td>'+escapeHtml(d.provider||'-')+'</td><td>'+escapeHtml(d._endOfWarranty)+'</td><td><strong style="color:'+badgeColor+';">'+d._remainingDays+' Days</strong></td></tr>';
+            html+='<tr><td>'+escapeHtml(d.serial_number||'-')+'</td><td>'+escapeHtml(d.item||'-')+'</td><td>'+escapeHtml(d.asset_description||'-')+'</td><td>'+escapeHtml(d.provider||'-')+'</td><td>'+escapeHtml(d._endOfWarranty)+'</td><td><strong style="color:'+badgeColor+';">'+escapeHtml(d._remainingText||(d._remainingDays+' Days'))+'</strong></td></tr>';
         });
         html+='</tbody></table></div>';
         contentEl.innerHTML=html;
@@ -11623,7 +11634,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261208230000';
+var APP_VERSION='20261213115000';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
