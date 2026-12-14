@@ -4559,3 +4559,27 @@ begin
   d2 := replace(d, '''kinds'', p.kinds,', '''kinds'', p.kinds, ''last_import'', p.last_import,');
   execute d2;
 end $m$;
+
+alter table public.upg_projects add column if not exists problems jsonb not null default '[]'::jsonb;
+create or replace function public.upg_remove_problem(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_n text := lower(trim(coalesce(payload->>'n','')));
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  update upg_projects set problems = coalesce((select jsonb_agg(p) from jsonb_array_elements(problems) p where lower(trim(coalesce(p->>'n',''))) <> v_n), '[]'::jsonb), updated_at = now() where id = v_id;
+  return jsonb_build_object('ok', found);
+end $f$;
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure);
+  d2 := replace(d, 'upper(trim(coalesce(e->>''d'',''''))) d', 'upper(trim(coalesce(e->>''d'',''''))) d, nullif(trim(e->>''u''),'''') u, nullif(trim(e->>''dn''),'''') dn, nullif(trim(e->>''m''),'''') md, nullif(trim(e->>''o''),'''') os, nullif(trim(e->>''mem''),'''') mem');
+  d2 := replace(d2, '''dup'', coalesce(', '''prob'', coalesce((select jsonb_agg(jsonb_build_object(''n'', r2.n, ''s'', r2.s, ''u'', r2.u, ''dn'', r2.dn, ''m'', r2.md, ''o'', r2.os, ''mem'', r2.mem, ''w'', r2.w, ''a'', r2.a, ''d'', r2.d, ''why'', case when r2.aid is null then case when r2.sl is null then ''Serial missing or invalid, device not found in PDQ'' else ''Serial not found in assets'' end else ''Duplicate row for the same device'' end) order by r2.ord) from r2 where r2.aid is null or not exists (select 1 from ok where ok.ord = r2.ord)), ''[]''::jsonb), ''dup'', coalesce(');
+  d2 := replace(d2, 'last_import = jsonb_build_object(', 'problems = coalesce((select jsonb_agg(pp) from jsonb_array_elements(problems) pp where lower(trim(coalesce(pp->>''n'',''''))) not in (select lower(trim(coalesce(e2->>''n'',''''))) from jsonb_array_elements(payload->''rows'') e2)), ''[]''::jsonb) || coalesce(v_res->''prob'', ''[]''::jsonb), last_import = jsonb_build_object(');
+  execute d2;
+  d := pg_get_functiondef('public.upg_view(jsonb)'::regprocedure);
+  d2 := replace(d, '''kinds'', p.kinds,', '''kinds'', p.kinds, ''problems'', p.problems,');
+  execute d2;
+  d := pg_get_functiondef('public.upg_list(jsonb)'::regprocedure);
+  d2 := replace(d, '(select count(*) from jsonb_object_keys(p.devices))', '((select count(*) from jsonb_object_keys(p.devices)) + jsonb_array_length(p.problems))');
+  execute d2;
+end $m$;
