@@ -4598,3 +4598,19 @@ begin
   d2 := replace(d2, '''u0'', x.v->>5,', '''u0'', x.v->>5, ''base'', x.v->6,');
   execute d2;
 end $m$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure);
+  d2 := replace(d, 'nullif(trim(e->>''u''),'''') u,', 'nullif(trim(e->>''fs''),'''') fs, nullif(trim(e->>''u''),'''') u,');
+  d2 := replace(d2, 'select r.*, m.name pn, m.memory,', 'select r.*, m.name pn, m.memory, lower(trim(coalesce(m.serial,''''))) psl,');
+  d2 := replace(d2, 'coalesce(case when public._dl_good_serial(m.serial) then lower(trim(m.serial)) end, case when public._dl_good_serial(r.s) then lower(trim(r.s)) end) sl', 'coalesce(case when public._dl_good_serial(r.fs) then lower(trim(r.fs)) end, case when public._dl_good_serial(m.serial) then lower(trim(m.serial)) end, case when public._dl_good_serial(r.s) then lower(trim(r.s)) end) sl');
+  d2 := replace(d2, 'and split_part(dm3.name_lc, ''-'', 2) = ok.pusr), ''[]''::jsonb)))', 'and split_part(dm3.name_lc, ''-'', 2) = ok.pusr), ''[]''::jsonb), to_jsonb(case when ok.fs is not null and ok.psl <> '''' and ok.psl <> ok.sl then ok.psl else '''' end)))');
+  d2 := replace(d2, 'coalesce(v_old->k->6, n->6))', 'coalesce(v_old->k->6, n->6), case when coalesce(n->>7, '''') <> '''' then n->7 else coalesce(v_old->k->7, n->7) end)');
+  execute d2;
+  d := pg_get_functiondef('public.upg_view(jsonb)'::regprocedure);
+  d2 := replace(d, 'lower(trim(a.serial_number)) sl from jsonb_each(p.devices) e', 'coalesce(nullif(e.value->>7, ''''), lower(trim(a.serial_number))) sl from jsonb_each(p.devices) e');
+  d2 := replace(d2, 'where lower(trim(u.dest_sn)) = x.sl and', 'where lower(trim(u.dest_sn)) in (x.sl, lower(trim(x.sn))) and');
+  execute d2;
+end $m$;
