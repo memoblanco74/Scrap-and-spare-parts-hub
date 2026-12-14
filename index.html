@@ -11656,7 +11656,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261214091438';
+var APP_VERSION='20261214091857';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12354,7 +12354,7 @@ st.textContent='#upgRoot{max-width:1200px;margin:0 auto;padding:4px 0}'
 +'#upgRoot th{position:sticky;top:0;background:var(--secondary-bg-color);z-index:1}'
 +'#upgRoot .u-pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.82em;font-weight:700}'
 +'#upgRoot .s-done{background:rgba(34,197,94,.18);color:#16a34a}#upgRoot .s-use{background:rgba(59,130,246,.18);color:#2563eb}#upgRoot .s-pend{background:rgba(245,158,11,.2);color:#b45309}#upgRoot .s-mis{background:rgba(239,68,68,.18);color:#dc2626}#upgRoot .s-man{background:rgba(139,92,246,.18);color:#7c3aed}'
-+'#upgRoot .u-mut{color:var(--secondary-color);font-size:.85em}'
++'#upgRoot .upgReqSel{max-width:210px;font-weight:600}#upgRoot .u-mut{color:var(--secondary-color);font-size:.85em}'
 +'@media(max-width:640px){#upgRoot .u-row>*{flex:1 1 100%}}';
 document.head.appendChild(st);
 var root=document.createElement('div');root.id='upgRoot';host.appendChild(root);
@@ -12387,6 +12387,15 @@ var useAny=reqs.some(function(x){return x.use});
 var note='';if(done&&!r.done&&reqs.some(function(x){return x.pdq&&(x.k==='disk'||x.k==='ram')&&!x.use}))note='PDQ shows change, no Use record';
 else if(done&&useAny&&!r.done)note='Use + PDQ match';
 return {reqs:reqs,act:reqs.map(function(x){return x.a}).join(' + '),useDone:useAny,s:s,c:c,done:done,note:note,k:reqs.length?reqs[0].k:'man'}}
+function reqCell(r,c,canE){
+var chips=c.reqs.length?c.reqs.map(function(y){return '<span class="u-pill '+(y.done||c.done?'s-done':y.use?'s-use':'s-pend')+'" style="margin:1px 2px 1px 0">'+(y.done||c.done?'&#10003; ':y.use?'&#8226; ':'')+esc(y.a)+'</span>'}).join(' '):'<span class="u-mut">-</span>';
+if(!canE)return chips;
+var all=PRESETS.slice();(data.actions||[]).forEach(function(a){if(all.indexOf(a)<0)all.push(a)});
+var one=c.reqs.length===1?c.reqs[0].a:(c.reqs.length>1?'__cur':'');
+var o='<option value=""'+(one===''?' selected':'')+'>Not set</option>'+all.map(function(a){return '<option value="'+esc(a)+'"'+(one===a?' selected':'')+'>'+esc(a)+'</option>'}).join('');
+if(one==='__cur')o+='<option value="__cur" selected>'+esc(c.act)+'</option>';
+o+='<option value="__multi">Multiple / custom...</option>';
+return '<select class="upgReqSel" data-reqsel="'+r.aid+'">'+o+'</select>'+(c.reqs.length>1?'<div style="margin-top:4px">'+chips+'</div>':'')}
 var PRESETS=['Change HDD to SSD','Add SSD','Add RAM','Change OS to LTSC','Need to replace CPU'];
 function filteredIds(){var out=[];data.rows.forEach(function(r){var c=calc(r);if(fAct!==''&&reqIdx(r).indexOf(parseInt(fAct))<0)return;if(fSt&&c.s!==fSt)return;if(fW&&String(r.w)!==fW)return;if(q){var s=(r.name+' '+r.sn+' '+(r.user||'')+' '+(r.display||'')).toLowerCase();if(s.indexOf(q.toLowerCase())<0)return}out.push(r.aid)});return out}
 async function pickReq(ids,sel,title){
@@ -12424,7 +12433,7 @@ var f=rows.filter(function(x){var r=x.r;if(fAct!==''&&reqIdx(r).indexOf(parseInt
 h+='<div class="u-mut" style="margin-bottom:6px">'+f.length+' devices</div><div class="u-scroll"><table><thead><tr><th>Device</th><th>Serial</th><th>User</th><th>Employee</th><th>Type</th><th>Required</th><th>Use</th><th>PDQ now</th><th>Status</th>'+(canE?'<th></th>':'')+'</tr></thead><tbody>';
 h+=f.map(function(x){var r=x.r,c=x.c;var pdq=r.ssd?'SSD':(r.hdd?'HDD':'-');pdq+=' · '+esc(r.mem||'-')+(c.reqs.some(function(y){return y.k==='os'})?' · '+esc(r.os||''):'');
 var u=useTxt(r);
-return '<tr><td><b>'+esc(r.name)+'</b></td><td>'+esc(r.sn)+'</td><td>'+esc(r.user||'-')+'</td><td>'+esc(r.display||'-')+'</td><td>'+wlab(r.w)+'</td><td>'+(c.reqs.length?c.reqs.map(function(y){return '<span class="u-pill '+(y.done||c.done?'s-done':y.use?'s-use':'s-pend')+'" style="margin:1px 2px 1px 0">'+(y.done||c.done?'&#10003; ':y.use?'&#8226; ':'')+esc(y.a)+'</span>'}).join(' '):'<span class="u-mut">-</span>')+(canE?' <button class="u-btn" data-req="'+r.aid+'" title="Set required upgrades"><i class="fa-solid fa-pen"></i></button>':'')+'</td><td>'+(u?esc(u):'<span class="u-mut">none</span>')+'</td><td>'+pdq+'</td><td><span class="u-pill '+c.c+'">'+esc(c.s)+'</span>'+(c.note?'<div class="u-mut">'+esc(c.note)+'</div>':'')+'</td>'+(canE?'<td><button class="u-btn" data-done="'+r.aid+'" data-v="'+(r.done?0:1)+'">'+(r.done?'Undo':'Mark done')+'</button> <button class="u-btn" data-rm="'+r.aid+'" title="Remove from project"><i class="fa-solid fa-xmark"></i></button></td>':'')+'</tr>'}).join('');
+return '<tr><td><b>'+esc(r.name)+'</b></td><td>'+esc(r.sn)+'</td><td>'+esc(r.user||'-')+'</td><td>'+esc(r.display||'-')+'</td><td>'+wlab(r.w)+'</td><td>'+reqCell(r,c,canE)+'</td><td>'+(u?esc(u):'<span class="u-mut">none</span>')+'</td><td>'+pdq+'</td><td><span class="u-pill '+c.c+'">'+esc(c.s)+'</span>'+(c.note?'<div class="u-mut">'+esc(c.note)+'</div>':'')+'</td>'+(canE?'<td><button class="u-btn" data-done="'+r.aid+'" data-v="'+(r.done?0:1)+'">'+(r.done?'Undo':'Mark done')+'</button> <button class="u-btn" data-rm="'+r.aid+'" title="Remove from project"><i class="fa-solid fa-xmark"></i></button></td>':'')+'</tr>'}).join('');
 h+='</tbody></table></div></div>';
 root.innerHTML=h;wire()}
 function wire(){
@@ -12438,7 +12447,7 @@ var fa=$('#upgFA');if(fa)fa.onchange=function(){fAct=fa.value;render()};
 var fs=$('#upgFS');if(fs)fs.onchange=function(){fSt=fs.value;render()};
 var fw=$('#upgFW');if(fw)fw.onchange=function(){fW=fw.value;render()};
 var bk=$('#upgBulk');if(bk)bk.onclick=function(){var ids=filteredIds();if(!ids.length)return;pickReq(ids,[],'Set required for '+ids.length+' filtered devices')};
-root.querySelectorAll('[data-req]').forEach(function(b){b.onclick=function(){var id=parseInt(b.getAttribute('data-req'));var r=data.rows.filter(function(x){return x.aid===id})[0];pickReq([id],reqIdx(r).map(function(i){return data.actions[i]}),(r&&r.name)||'')}});
+root.querySelectorAll('[data-reqsel]').forEach(function(s){s.onchange=async function(){var id=parseInt(s.getAttribute('data-reqsel'));var r=data.rows.filter(function(x){return x.aid===id})[0];var v=s.value;if(v==='__cur')return;if(v==='__multi'){await pickReq([id],reqIdx(r).map(function(i){return data.actions[i]}),(r&&r.name)||'');render();return}try{await rpc('upg_set_action',{id:cur,aids:[id],acts:v?[v]:[]});await loadView();render()}catch(e){err(e);render()}}});
 var ex=$('#upgExp');if(ex)ex.onclick=exportXlsx;
 var dl=$('#upgDel');if(dl)dl.onclick=function(){var nm=(projects.find(function(p){return p.id===cur})||{}).name||'';confirmAction('Delete project "'+nm+'" permanently? This cannot be undone.',async function(){try{await rpc('upg_delete',{id:cur});cur=null;data=null;await init();showNotification('Project deleted')}catch(e){err(e)}})};
 root.querySelectorAll('[data-done]').forEach(function(b){b.onclick=async function(){try{await rpc('upg_set_done',{id:cur,aid:parseInt(b.getAttribute('data-done')),done:b.getAttribute('data-v')==='1'});await loadView();render()}catch(e){err(e)}}});
