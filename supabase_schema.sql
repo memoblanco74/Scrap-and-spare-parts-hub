@@ -4543,3 +4543,5 @@ begin
   d2 := replace(d, '(''replace'',''add_ssd'',''ram'',''os'',''manual'')', '(''replace'',''add_ssd'',''ram'',''os'',''manual'',''ramos'',''pc'')');
   execute d2;
 end $m$;
+
+do $m$ declare d text; d2 text; begin d := pg_get_functiondef('public.upg_set_kind(jsonb)'::regprocedure); d2 := replace(d, '''ramos'',''pc'')', '''ramos'',''pc'',''ssdram'')'); execute d2; end $m$;
