@@ -4525,3 +4525,21 @@ begin
   update upg_projects set kinds = v_kinds, updated_at = now() where id = v_id;
   return jsonb_build_object('ok', true, 'kinds', v_kinds);
 end $f$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure);
+  d2 := replace(d, 'select r.*, m.name pn, m.memory,', 'select r.*, m.name pn, m.memory, lower(trim(coalesce(m.usr,''''))) pusr,');
+  d2 := replace(d2, 'select dm.name, dm.serial, dm.memory from dl_main dm', 'select dm.name, dm.serial, dm.memory, dm.usr from dl_main dm');
+  d2 := replace(d2, 'else 0 end, coalesce(round(nullif(regexp_replace(coalesce(ok.memory,''''), ''[^0-9.]'', '''', ''g''), '''')::numeric)::int, 0), 0))', 'else 0 end, coalesce(round(nullif(regexp_replace(coalesce(ok.memory,''''), ''[^0-9.]'', '''', ''g''), '''')::numeric)::int, 0), 0, to_jsonb(ok.pusr)))');
+  d2 := replace(d2, 'jsonb_build_array(n->0, n->1, v_old->k->2, v_old->k->3, v_old->k->4)', 'jsonb_build_array(n->0, n->1, v_old->k->2, v_old->k->3, v_old->k->4, coalesce(v_old->k->5, n->5))');
+  execute d2;
+  d := pg_get_functiondef('public.upg_view(jsonb)'::regprocedure);
+  d2 := replace(d, '''ssd'', dk.ssd,', '''u0'', x.v->>5, ''moved'', mv.j, ''ssd'', dk.ssd,');
+  d2 := replace(d2, 'dk on true', 'dk on true left join (select lower(trim(dm2.usr)) u, jsonb_agg(jsonb_build_object(''n'', dm2.name, ''s'', dm2.serial, ''d'', dm2.scan_date)) j from dl_main dm2 join dl_batches b2 on b2.id = dm2.batch_id and b2.active where lower(trim(dm2.usr)) in (select nullif(e2.value->>5, '''') from jsonb_each(p.devices) e2) group by 1) mv on mv.u = x.v->>5');
+  execute d2;
+  d := pg_get_functiondef('public.upg_set_kind(jsonb)'::regprocedure);
+  d2 := replace(d, '(''replace'',''add_ssd'',''ram'',''os'',''manual'')', '(''replace'',''add_ssd'',''ram'',''os'',''manual'',''ramos'',''pc'')');
+  execute d2;
+end $m$;
