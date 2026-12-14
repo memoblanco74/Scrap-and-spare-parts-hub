@@ -4452,7 +4452,7 @@ create or replace function public.upg_view(payload jsonb) returns jsonb language
 declare v_id int := (payload->>'id')::int; v_res jsonb;
 begin
   if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'visible') then raise exception 'Permission denied'; end if;
-  select jsonb_build_object('id', p.id, 'name', p.name, 'actions', to_jsonb(p.actions), 'created_by', p.created_by, 'created_at', p.created_at,
+  select jsonb_build_object('id', p.id, 'name', p.name, 'actions', to_jsonb(p.actions), 'kinds', p.kinds, 'created_by', p.created_by, 'created_at', p.created_at,
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object('aid', x.aid, 'sn', x.sn, 'name', m.name, 'user', m.usr, 'display', m.display_name, 'os', m.os_name, 'mem', m.memory, 'scan', m.scan_date,
         'a', x.v->0, 'w', (x.v->>1)::int, 's0', (x.v->>2)::int, 'r0', (x.v->>3)::int, 'done', (x.v->>4)::int,
@@ -4510,4 +4510,18 @@ begin
   end loop;
   update upg_projects set actions = v_actions, devices = v_dev, updated_at = now() where id = v_id;
   return jsonb_build_object('ok', true, 'updated', v_n, 'actions', to_jsonb(v_actions));
+end $f$;
+
+alter table public.upg_projects add column if not exists kinds jsonb not null default '{}'::jsonb;
+create or replace function public.upg_set_kind(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_a text := payload->>'action'; v_k text := payload->>'kind'; v_kinds jsonb; v_actions text[];
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  if v_k is not null and v_k not in ('replace','add_ssd','ram','os','manual') then raise exception 'Invalid kind'; end if;
+  select kinds, actions into v_kinds, v_actions from upg_projects where id = v_id for update;
+  if v_kinds is null then raise exception 'Project not found'; end if;
+  if not (v_a = any(v_actions)) then raise exception 'Unknown requirement'; end if;
+  v_kinds := case when v_k is null or v_k = '' then v_kinds - v_a else jsonb_set(v_kinds, array[v_a], to_jsonb(v_k)) end;
+  update upg_projects set kinds = v_kinds, updated_at = now() where id = v_id;
+  return jsonb_build_object('ok', true, 'kinds', v_kinds);
 end $f$;

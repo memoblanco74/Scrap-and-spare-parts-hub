@@ -11656,7 +11656,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261214091857';
+var APP_VERSION='20261214092005';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12365,14 +12365,16 @@ function esc(v){return escapeHtml(v==null?'':String(v))}
 function err(e){showNotification((e&&e.message)||'Something went wrong','error')}
 var projects=[],cur=null,data=null,busy=false,q='',fAct='',fSt='',fW='',unm=[],wasOn=false;
 setInterval(function(){var on=host.classList.contains('active');if(on&&!wasOn&&perm('visible'))init();wasOn=on},400);
-function kindOf(a){a=String(a||'');if(/ssd|hdd|disk/i.test(a))return 'disk';if(/ltsc|os\b|windows/i.test(a))return 'os';if(/ram|memory/i.test(a))return 'ram';return 'man'}
+var KL={replace:'Replace HDD with SSD',add_ssd:'Add an SSD',ram:'Add RAM',os:'Change OS to LTSC',manual:'Manual (I mark done)'};
+function kcode(a){var m=data&&data.kinds&&data.kinds[a];if(m&&KL[m])return m;a=String(a||'');if(/ram|memory/i.test(a))return 'ram';if(/ltsc|\bos\b|windows/i.test(a))return 'os';if(/add.*ssd/i.test(a))return 'add_ssd';if(/ssd|hdd|disk/i.test(a))return 'replace';return 'manual'}
+function kindOf(a){var c=kcode(a);return c==='replace'||c==='add_ssd'?'disk':c==='manual'?'man':c}
 function gb(m){var x=/([\d.]+)\s*GB/i.exec(String(m||''));return x?Math.round(parseFloat(x[1])):0}
 function reqIdx(r){return Array.isArray(r.a)?r.a:(typeof r.a==='number'&&r.a>=0?[r.a]:[])}
 function calc(r){
 var uses=r.use||[];var reqs=reqIdx(r).map(function(i){var a=data.actions[i]||'';var k=kindOf(a);
 var ud=k==='disk'?uses.some(function(u){return u.t==='SSD'}):k==='ram'?uses.some(function(u){return u.t==='RAM'}):false;
 var pdq=false;if(k==='disk')pdq=!!r.ssd&&!r.s0;else if(k==='os')pdq=/ltsc/i.test(r.os||'');else if(k==='ram')pdq=gb(r.mem)>(r.r0||0);
-var already=k==='disk'&&r.s0===1&&!/add/i.test(a);
+var already=kcode(a)==='replace'&&r.s0===1;
 var dn=pdq||already||(k==='man'&&!!r.done);
 return {i:i,a:a,k:k,use:ud,pdq:pdq,already:already,done:dn}});
 var allD=reqs.length>0&&reqs.every(function(x){return x.done});
@@ -12387,23 +12389,7 @@ var useAny=reqs.some(function(x){return x.use});
 var note='';if(done&&!r.done&&reqs.some(function(x){return x.pdq&&(x.k==='disk'||x.k==='ram')&&!x.use}))note='PDQ shows change, no Use record';
 else if(done&&useAny&&!r.done)note='Use + PDQ match';
 return {reqs:reqs,act:reqs.map(function(x){return x.a}).join(' + '),useDone:useAny,s:s,c:c,done:done,note:note,k:reqs.length?reqs[0].k:'man'}}
-function reqCell(r,c,canE){
-var chips=c.reqs.length?c.reqs.map(function(y){return '<span class="u-pill '+(y.done||c.done?'s-done':y.use?'s-use':'s-pend')+'" style="margin:1px 2px 1px 0">'+(y.done||c.done?'&#10003; ':y.use?'&#8226; ':'')+esc(y.a)+'</span>'}).join(' '):'<span class="u-mut">-</span>';
-if(!canE)return chips;
-var all=PRESETS.slice();(data.actions||[]).forEach(function(a){if(all.indexOf(a)<0)all.push(a)});
-var one=c.reqs.length===1?c.reqs[0].a:(c.reqs.length>1?'__cur':'');
-var o='<option value=""'+(one===''?' selected':'')+'>Not set</option>'+all.map(function(a){return '<option value="'+esc(a)+'"'+(one===a?' selected':'')+'>'+esc(a)+'</option>'}).join('');
-if(one==='__cur')o+='<option value="__cur" selected>'+esc(c.act)+'</option>';
-o+='<option value="__multi">Multiple / custom...</option>';
-return '<select class="upgReqSel" data-reqsel="'+r.aid+'">'+o+'</select>'+(c.reqs.length>1?'<div style="margin-top:4px">'+chips+'</div>':'')}
-var PRESETS=['Change HDD to SSD','Add SSD','Add RAM','Change OS to LTSC','Need to replace CPU'];
-function filteredIds(){var out=[];data.rows.forEach(function(r){var c=calc(r);if(fAct!==''&&reqIdx(r).indexOf(parseInt(fAct))<0)return;if(fSt&&c.s!==fSt)return;if(fW&&String(r.w)!==fW)return;if(q){var s=(r.name+' '+r.sn+' '+(r.user||'')+' '+(r.display||'')).toLowerCase();if(s.indexOf(q.toLowerCase())<0)return}out.push(r.aid)});return out}
-async function pickReq(ids,sel,title){
-var all=PRESETS.slice();(data.actions||[]).forEach(function(a){if(all.indexOf(a)<0)all.push(a)});
-var html='<div style="text-align:left;display:flex;flex-direction:column;gap:8px">'+all.map(function(a,i){return '<label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" class="upgCk" value="'+esc(a)+'"'+(sel.indexOf(a)>-1?' checked':'')+'> '+esc(a)+'</label>'}).join('')+'<div style="display:flex;gap:6px"><input type="text" id="upgCustom" placeholder="Other (custom text)" style="flex:1"></div></div>';
-var r=await Swal.fire({title:title,html:html,showCancelButton:true,confirmButtonText:'Save',preConfirm:function(){var v=[];document.querySelectorAll('.upgCk:checked').forEach(function(x){v.push(x.value)});var cu=(document.getElementById('upgCustom').value||'').trim();if(cu)v.push(cu);return v}});
-if(!r.isConfirmed)return;
-try{await rpc('upg_set_action',{id:cur,aids:ids,acts:r.value});await loadView();render();showNotification('Updated '+ids.length+' device(s)')}catch(e){err(e)}}
+function reqCell(r,c){return c.reqs.length?c.reqs.map(function(y){return '<span class="u-pill '+(y.done||c.done?'s-done':y.use?'s-use':'s-pend')+'" style="margin:1px 2px 1px 0">'+(y.done||c.done?'&#10003; ':y.use?'&#8226; ':'')+esc(y.a)+'</span>'}).join(' '):'<span class="u-mut">-</span>'}
 function wlab(w){return w===1?'WFH':w===2?'WFS':'-'}
 function useTxt(r){return (r.use||[]).map(function(u){return u.t+' '+(u.b||'')+' '+(u.m||'')+(u.p?' (plan)':'')+' '+String(u.d||'').slice(0,10)}).join('; ')}
 async function init(){if(busy)return;busy=true;try{projects=await rpc('upg_list');if(cur&&!projects.some(function(p){return p.id===cur}))cur=null;if(!cur&&projects.length)cur=projects[0].id;if(cur)await loadView();else data=null}catch(e){err(e)}busy=false;render()}
@@ -12414,7 +12400,6 @@ var h='<div class="u-card"><div class="u-row"><h3 style="margin:0;flex:1 1 auto"
 h+='<select id="upgSel">'+(projects.length?projects.map(function(p){return '<option value="'+p.id+'"'+(p.id===cur?' selected':'')+'>'+esc(p.name)+' ('+p.total+')</option>'}).join(''):'<option value="">No projects yet</option>')+'</select>';
 if(canE)h+='<button class="u-btn p" id="upgImp"><i class="fa-solid fa-file-import"></i> Import Excel</button><input type="file" id="upgFile" accept=".xlsx,.xls,.csv" style="display:none">';
 h+='<button class="u-btn" id="upgRef"><i class="fa-solid fa-rotate"></i> Refresh</button>';
-if(data&&canE)h+='<button class="u-btn" id="upgBulk"><i class="fa-solid fa-list-check"></i> Set required for filtered</button>';
 if(data)h+='<button class="u-btn" id="upgExp"><i class="fa-solid fa-file-export"></i> Export</button>';
 if(data&&canD)h+='<button class="u-btn d" id="upgDel"><i class="fa-solid fa-trash"></i> Delete project</button>';
 h+='</div></div>';
@@ -12428,12 +12413,13 @@ var pct=tot?Math.round(dn*100/tot):0;
 h+='<div class="u-card"><div class="u-kpis"><div class="u-kpi"><div class="u-kl">Done</div><div class="u-kv">'+dn+' <span class="u-mut">of '+tot+'</span></div></div><div class="u-kpi"><div class="u-kl">WFH</div><div class="u-kv">'+wfh[0]+' <span class="u-mut">of '+wfh[1]+'</span></div></div><div class="u-kpi"><div class="u-kl">WFS</div><div class="u-kv">'+wfs[0]+' <span class="u-mut">of '+wfs[1]+'</span></div></div><div class="u-kpi"><div class="u-kl">Use recorded, awaiting PDQ</div><div class="u-kv">'+useOnly+'</div></div><div class="u-kpi"><div class="u-kl">Pending</div><div class="u-kv">'+(tot-dn-useOnly)+'</div></div></div><div class="u-bar"><i style="width:'+pct+'%"></i></div><div class="u-mut" style="margin-top:6px">'+pct+'% complete</div>';
 var acts=data.actions||[];if(acts.length){h+='<div class="u-kpis" style="margin-top:10px">'+acts.map(function(a,i){var g=[0,0];rows.forEach(function(x){var q=x.c.reqs.filter(function(y){return y.i===i})[0];if(q){g[1]++;if(x.c.done||q.done)g[0]++}});return '<div class="u-kpi"><div class="u-kl">'+esc(a)+'</div><div class="u-kv">'+g[0]+' <span class="u-mut">of '+g[1]+'</span></div></div>'}).join('')+'</div>'}
 h+='</div>';
+if(acts.length){h+='<div class="u-card"><b>What happens for each Required</b><div class="u-mut" style="margin:2px 0 8px">The tracker watches Use records and PDQ reports based on your choice.</div><div class="u-scroll" style="max-height:none"><table><thead><tr><th>Required</th><th>Devices</th><th>What will happen</th></tr></thead><tbody>'+acts.map(function(a){var n=rows.filter(function(x){return x.c.reqs.some(function(y){return y.a===a})}).length;var cd=kcode(a);return '<tr><td><b>'+esc(a)+'</b></td><td>'+n+'</td><td>'+(canE?'<select data-kind="'+esc(a)+'">'+Object.keys(KL).map(function(k){return '<option value="'+k+'"'+(cd===k?' selected':'')+'>'+KL[k]+'</option>'}).join('')+'</select>':esc(KL[cd]))+'</td></tr>'}).join('')+'</tbody></table></div></div>'}
 h+='<div class="u-card"><div class="u-row" style="margin-bottom:10px"><input type="text" id="upgQ" placeholder="Search name, serial, user..." value="'+esc(q)+'" style="flex:1 1 220px"><select id="upgFA"><option value="">All actions</option>'+acts.map(function(a,i){return '<option value="'+i+'"'+(fAct===String(i)?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'</select><select id="upgFS"><option value="">All statuses</option>'+['Pending','Use recorded, awaiting PDQ','Partial','Confirmed','Already SSD','Done (manual)','Not set'].map(function(s){return '<option'+(fSt===s?' selected':'')+'>'+esc(s)+'</option>'}).join('')+'</select><select id="upgFW"><option value="">WFH + WFS</option><option value="1"'+(fW==='1'?' selected':'')+'>WFH</option><option value="2"'+(fW==='2'?' selected':'')+'>WFS</option></select></div>';
 var f=rows.filter(function(x){var r=x.r;if(fAct!==''&&reqIdx(r).indexOf(parseInt(fAct))<0)return false;if(fSt&&x.c.s!==fSt)return false;if(fW&&String(r.w)!==fW)return false;if(q){var s=(r.name+' '+r.sn+' '+(r.user||'')+' '+(r.display||'')).toLowerCase();if(s.indexOf(q.toLowerCase())<0)return false}return true});
 h+='<div class="u-mut" style="margin-bottom:6px">'+f.length+' devices</div><div class="u-scroll"><table><thead><tr><th>Device</th><th>Serial</th><th>User</th><th>Employee</th><th>Type</th><th>Required</th><th>Use</th><th>PDQ now</th><th>Status</th>'+(canE?'<th></th>':'')+'</tr></thead><tbody>';
 h+=f.map(function(x){var r=x.r,c=x.c;var pdq=r.ssd?'SSD':(r.hdd?'HDD':'-');pdq+=' · '+esc(r.mem||'-')+(c.reqs.some(function(y){return y.k==='os'})?' · '+esc(r.os||''):'');
 var u=useTxt(r);
-return '<tr><td><b>'+esc(r.name)+'</b></td><td>'+esc(r.sn)+'</td><td>'+esc(r.user||'-')+'</td><td>'+esc(r.display||'-')+'</td><td>'+wlab(r.w)+'</td><td>'+reqCell(r,c,canE)+'</td><td>'+(u?esc(u):'<span class="u-mut">none</span>')+'</td><td>'+pdq+'</td><td><span class="u-pill '+c.c+'">'+esc(c.s)+'</span>'+(c.note?'<div class="u-mut">'+esc(c.note)+'</div>':'')+'</td>'+(canE?'<td><button class="u-btn" data-done="'+r.aid+'" data-v="'+(r.done?0:1)+'">'+(r.done?'Undo':'Mark done')+'</button> <button class="u-btn" data-rm="'+r.aid+'" title="Remove from project"><i class="fa-solid fa-xmark"></i></button></td>':'')+'</tr>'}).join('');
+return '<tr><td><b>'+esc(r.name)+'</b></td><td>'+esc(r.sn)+'</td><td>'+esc(r.user||'-')+'</td><td>'+esc(r.display||'-')+'</td><td>'+wlab(r.w)+'</td><td>'+reqCell(r,c)+'</td><td>'+(u?esc(u):'<span class="u-mut">none</span>')+'</td><td>'+pdq+'</td><td><span class="u-pill '+c.c+'">'+esc(c.s)+'</span>'+(c.note?'<div class="u-mut">'+esc(c.note)+'</div>':'')+'</td>'+(canE?'<td><button class="u-btn" data-done="'+r.aid+'" data-v="'+(r.done?0:1)+'">'+(r.done?'Undo':'Mark done')+'</button> <button class="u-btn" data-rm="'+r.aid+'" title="Remove from project"><i class="fa-solid fa-xmark"></i></button></td>':'')+'</tr>'}).join('');
 h+='</tbody></table></div></div>';
 root.innerHTML=h;wire()}
 function wire(){
@@ -12446,8 +12432,7 @@ var qi=$('#upgQ');if(qi)qi.oninput=function(){q=qi.value;var p=qi.selectionStart
 var fa=$('#upgFA');if(fa)fa.onchange=function(){fAct=fa.value;render()};
 var fs=$('#upgFS');if(fs)fs.onchange=function(){fSt=fs.value;render()};
 var fw=$('#upgFW');if(fw)fw.onchange=function(){fW=fw.value;render()};
-var bk=$('#upgBulk');if(bk)bk.onclick=function(){var ids=filteredIds();if(!ids.length)return;pickReq(ids,[],'Set required for '+ids.length+' filtered devices')};
-root.querySelectorAll('[data-reqsel]').forEach(function(s){s.onchange=async function(){var id=parseInt(s.getAttribute('data-reqsel'));var r=data.rows.filter(function(x){return x.aid===id})[0];var v=s.value;if(v==='__cur')return;if(v==='__multi'){await pickReq([id],reqIdx(r).map(function(i){return data.actions[i]}),(r&&r.name)||'');render();return}try{await rpc('upg_set_action',{id:cur,aids:[id],acts:v?[v]:[]});await loadView();render()}catch(e){err(e);render()}}});
+root.querySelectorAll('[data-kind]').forEach(function(s){s.onchange=async function(){try{await rpc('upg_set_kind',{id:cur,action:s.getAttribute('data-kind'),kind:s.value});await loadView();render()}catch(e){err(e);render()}}});
 var ex=$('#upgExp');if(ex)ex.onclick=exportXlsx;
 var dl=$('#upgDel');if(dl)dl.onclick=function(){var nm=(projects.find(function(p){return p.id===cur})||{}).name||'';confirmAction('Delete project "'+nm+'" permanently? This cannot be undone.',async function(){try{await rpc('upg_delete',{id:cur});cur=null;data=null;await init();showNotification('Project deleted')}catch(e){err(e)}})};
 root.querySelectorAll('[data-done]').forEach(function(b){b.onclick=async function(){try{await rpc('upg_set_done',{id:cur,aid:parseInt(b.getAttribute('data-done')),done:b.getAttribute('data-v')==='1'});await loadView();render()}catch(e){err(e)}}});
