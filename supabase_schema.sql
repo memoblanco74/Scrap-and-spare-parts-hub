@@ -4614,3 +4614,5 @@ begin
   d2 := replace(d2, 'where lower(trim(u.dest_sn)) = x.sl and', 'where lower(trim(u.dest_sn)) in (x.sl, lower(trim(x.sn))) and');
   execute d2;
 end $m$;
+
+do $m$ declare d text; d2 text; begin d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure); d2 := replace(d, 'last_import = jsonb_build_object(', 'last_import = case when coalesce(payload->>''quiet'','''') = ''true'' then last_import else jsonb_build_object('); d2 := replace(d2, '''dups'', v_res->''dup'') where id = v_id;', '''dups'', v_res->''dup'') end where id = v_id;'); execute d2; end $m$;
