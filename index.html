@@ -3837,6 +3837,14 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
                 </div>
             </div>
           </div>
+          <div class="permission-section">
+            <h4>Upgrade Tracker</h4>
+            <div class="permissions-group">
+                <div class="permission-item"><input type="checkbox" name="upgradeTracker_visible" id="edit-upg-vis"><label for="edit-upg-vis">View Page</label></div>
+                <div class="permission-item"><input type="checkbox" name="upgradeTracker_canEdit" id="edit-upg-edit"><label for="edit-upg-edit">Import / Edit</label></div>
+                <div class="permission-item"><input type="checkbox" name="upgradeTracker_canDelete" id="edit-upg-del"><label for="edit-upg-del">Delete Project</label></div>
+            </div>
+          </div>
 
           <div class="permission-section">
             <h4>Warranty Records (inside Device Lookup)</h4>
@@ -5596,6 +5604,18 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
                   <label for="perm-itws-vis">IT Workspace Access</label>
                   <label class="switch"><input type="checkbox" name="itWorkspace_visible" id="perm-itws-vis"><span class="slider-sm"></span></label>
                 </div>
+                <div class="perm-toggle-item">
+                  <label for="perm-upg-vis">Upgrade Tracker View</label>
+                  <label class="switch"><input type="checkbox" name="upgradeTracker_visible" id="perm-upg-vis"><span class="slider-sm"></span></label>
+                </div>
+                <div class="perm-toggle-item">
+                  <label for="perm-upg-edit">Upgrade Tracker Edit</label>
+                  <label class="switch"><input type="checkbox" name="upgradeTracker_canEdit" id="perm-upg-edit"><span class="slider-sm"></span></label>
+                </div>
+                <div class="perm-toggle-item">
+                  <label for="perm-upg-del">Upgrade Tracker Delete</label>
+                  <label class="switch"><input type="checkbox" name="upgradeTracker_canDelete" id="perm-upg-del"><span class="slider-sm"></span></label>
+                </div>
               </div>
               <div class="form-buttons" style="margin-top: 20px;">
                 <button type="submit" class="form-btn submit-btn" style="width:100%">Create User</button>
@@ -6351,7 +6371,7 @@ async function hashPassword(string){const msgBuffer=new TextEncoder().encode(str
 const appContainer=document.getElementById('appContainer'),dbStatusDiv=document.getElementById('dbStatus'),tabButtons=document.querySelectorAll('.tab-button'),tabContents=document.querySelectorAll('.tab-content'),themeToggle=document.getElementById('theme-toggle'),loginOverlay=document.getElementById('loginOverlay'),loginForm=document.getElementById('loginForm'),loginError=document.getElementById('loginError'),loginButton=document.getElementById('loginButton'),logoutButton=document.getElementById('logoutButton'),closeLoginModalBtn=document.getElementById('closeLoginModal'),userInfoDiv=document.getElementById('userInfo'),userEmailDisplay=document.getElementById('userEmailDisplay'),editUserOverlay=document.getElementById('editUserOverlay'),editUserForm=document.getElementById('editUserForm'),closeEditUserModalBtn=document.getElementById('closeEditUserModal'),usePartOverlay=document.getElementById('usePartOverlay'),usePartForm=document.getElementById('usePartForm'),usePartBrandInput=document.getElementById('usePartBrand'),usePartModelInput=document.getElementById('usePartModel'),closeUseModalBtn=document.getElementById('closeUseModal'),usePartInfo=document.getElementById('usePartInfo'),usePartIdInput=document.getElementById('usePartId'),deductPartOverlay=document.getElementById('deductPartOverlay'),deductPartForm=document.getElementById('deductPartForm'),closeDeductModalBtn=document.getElementById('closeDeductModal'),deductPartInfo=document.getElementById('deductPartInfo'),deductPartIdInput=document.getElementById('deductPartId'),componentBrandFilter=document.getElementById('componentBrandFilter'),componentModelFilter=document.getElementById('componentModelFilter'),ramManufacturerFilter=document.getElementById('ramManufacturerFilter'),ramPathFilter=document.getElementById('ramPathFilter'),modelComponentDetailsElem=document.getElementById('modelComponentDetails'),modelComponentLaptopListElem=document.getElementById('modelComponentLaptopList'),ramSummaryListElem=document.getElementById('ramSummaryList'),globalSearchInput=document.getElementById('globalSearchInput'),tableBody=document.querySelector('#laptopTable tbody'),selectAllCheckbox=document.getElementById('selectAll'),exportButton=document.getElementById('exportButton'),deleteSelectedButton=document.getElementById('deleteSelectedButton'),displayedLaptopsCount=document.getElementById('displayedLaptopsCount'),selectedLaptopsCount=document.getElementById('selectedLaptopsCount'),addDataForm=document.getElementById('addDataForm'),formTitle=document.getElementById('formTitle'),laptopIDInput=document.getElementById('laptopID'),originalLaptopIdInput=document.getElementById('originalLaptopId'),idHint=document.getElementById('idHint'),cancelEditButton=document.getElementById('cancelEditButton'),brandInput=document.getElementById('brand'),laptopModelInput=document.getElementById('laptopModel'),modelDatalist=document.getElementById('model-list'),ramEntriesContainer=document.getElementById('ramEntriesContainer'),addRamEntryBtn=document.getElementById('addRamEntryBtn'),groupForm=document.getElementById('compatibilityGroupForm'),groupModelsSelect=document.getElementById('groupModels'),existingGroupsContainer=document.getElementById('existingGroupsContainer'),logsTableBody=document.querySelector('#logsTable tbody'),clearLogsButton=document.getElementById('clearLogsButton'),incidentTypeSelector=document.getElementById('incidentTypeSelector'),incidentFormsContainer=document.getElementById('incidentFormsContainer'),incidentOutputContainer=document.getElementById('incidentOutputContainer'),incidentOutput=document.getElementById('incidentOutput'),copyIncidentBtn=document.getElementById('copyIncidentBtn'),addSparePartBtn_form3=document.getElementById('addSparePartBtn_form3'),sparePartsList_form3=document.getElementById('sparePartsList_form3'),addSparePartBtn_form4=document.getElementById('addSparePartBtn_form4'),sparePartsList_form4=document.getElementById('sparePartsList_form4'),userManagementForm=document.getElementById('userManagementForm'),usersTableBody=document.querySelector('#usersTable tbody'),addSparePartForm=document.getElementById('addSparePartForm'),sparePartsCardContainer=document.getElementById('sparePartsCardContainer'),sparePartsSearchInput=document.getElementById('sparePartsSearchInput'),sparePartsTab=document.getElementById('spare-parts'),sparePartSummaryContainer=document.getElementById('sparePartSummaryContainer'),sparePartPurchaseOrderInput=document.getElementById('sparePartPurchaseOrder'),sparePartDateInput=document.getElementById('sparePartDate'),toggleAddSparePartFormBtn=document.getElementById('toggleAddSparePartFormBtn'),sparePartTypeInput=document.getElementById('sparePartType'),sparePartModelInput=document.getElementById('sparePartModel'),sparePartModelList=document.getElementById('spare-part-model-list'),sparePartQuantityInput=document.getElementById('sparePartQuantity'),sparePartCategoryInput=document.getElementById('sparePartCategory'),sparePartLocationInput=document.getElementById('sparePartLocation'),sparePartBrandInput=document.getElementById('sparePartBrand'),sparePartSiteInput=document.getElementById('sparePartSite'),sparePartReservedForInput=document.getElementById('sparePartReservedFor'),sparePartIncidentInput=document.getElementById('sparePartIncident'),sparePartCommentInput=document.getElementById('sparePartComment'),reportTypesSelect=document.getElementById('reportTypes'),reportSitesSelect=document.getElementById('reportSites'),reportStartDateInput=document.getElementById('reportStartDate'),reportEndDateInput=document.getElementById('reportEndDate'),btnGenerateReport=document.getElementById('btnGenerateReport'),btnExportUsageReport=document.getElementById('btnExportUsageReport'),reportOutputContainer=document.getElementById('reportOutputContainer'),reportTotalCount=document.getElementById('reportTotalCount'),reportDetailsTable=document.getElementById('reportDetailsTable');
 let isEditing=false,isEditingSparePart=false,editingSparePartId=null,allLaptops=[],allGroups=[],allSpareParts=[],allAssets=[],allUsageHistory=[],allDeductHistory=[],allDowngrades=[],currentComponentModelFilteredLaptops=[],currentUser=null,users={},adminUsers={},ramEntryCounter=0,lastUsageReportRows=[],emailTemplateSettings={},emailTemplateSettingsLoaded=false;
 function toggleButtonLoading(b,l){b.disabled=l;if(l){b.dataset.tx=b.innerHTML;b.innerHTML='<i class="fas fa-circle-notch fa-spin app-spinner"></i>';}else{b.innerHTML=b.dataset.tx||'Save';}}
-function getDefaultPermissions(isAdmin=false){return {dashboard:{visible:true,manageCompatibility:isAdmin,canBackup:isAdmin},dataManagement:{visible:isAdmin,canImport:isAdmin,canExport:isAdmin,canDelete:isAdmin},addEditLaptop:{visible:isAdmin},spareParts:{visible:isAdmin,canAdd:isAdmin,canUse:isAdmin,canDeduct:isAdmin,canDelete:isAdmin,canRollback:isAdmin,canRollbackUsage:isAdmin,canLock:isAdmin,canUseLocked:false,canSetLocation:isAdmin,canEditUsage:isAdmin},incidents:{visible:isAdmin},logs:{visible:isAdmin,canClear:isAdmin},manageUsers:{visible:isAdmin},liveUsers:{visible:isAdmin,canTerminate:isAdmin},maintenanceCentre:{visible:false,canEditPrices:false,canManageRecords:false,canExport:false},warrantySheet:{canManage:false},qrSystem:{access:isAdmin},itWorkspace:{visible:isAdmin},warrantyCheck:{canAdd:isAdmin,canEdit:isAdmin,canDelete:isAdmin,canAddVendor:false,canEditVendor:false,canDeleteVendor:false},deviceLookup:{visible:isAdmin,canUpload:isAdmin,canViewBitlocker:isAdmin,canManageAuto:false,canViewAutoReports:false},printers:{visible:isAdmin,canAdd:isAdmin,canEdit:isAdmin,canDelete:isAdmin},warrantyWidget:{visible:isAdmin},notifications:{receive:false},session:{keepAlive:false},scanner:{canSetOcrKey:isAdmin},emailRecipients:{canEdit:isAdmin}};}
+function getDefaultPermissions(isAdmin=false){return {dashboard:{visible:true,manageCompatibility:isAdmin,canBackup:isAdmin},dataManagement:{visible:isAdmin,canImport:isAdmin,canExport:isAdmin,canDelete:isAdmin},addEditLaptop:{visible:isAdmin},spareParts:{visible:isAdmin,canAdd:isAdmin,canUse:isAdmin,canDeduct:isAdmin,canDelete:isAdmin,canRollback:isAdmin,canRollbackUsage:isAdmin,canLock:isAdmin,canUseLocked:false,canSetLocation:isAdmin,canEditUsage:isAdmin},incidents:{visible:isAdmin},logs:{visible:isAdmin,canClear:isAdmin},manageUsers:{visible:isAdmin},liveUsers:{visible:isAdmin,canTerminate:isAdmin},maintenanceCentre:{visible:false,canEditPrices:false,canManageRecords:false,canExport:false},warrantySheet:{canManage:false},qrSystem:{access:isAdmin},itWorkspace:{visible:isAdmin},upgradeTracker:{visible:isAdmin,canEdit:isAdmin,canDelete:isAdmin},warrantyCheck:{canAdd:isAdmin,canEdit:isAdmin,canDelete:isAdmin,canAddVendor:false,canEditVendor:false,canDeleteVendor:false},deviceLookup:{visible:isAdmin,canUpload:isAdmin,canViewBitlocker:isAdmin,canManageAuto:false,canViewAutoReports:false},printers:{visible:isAdmin,canAdd:isAdmin,canEdit:isAdmin,canDelete:isAdmin},warrantyWidget:{visible:isAdmin},notifications:{receive:false},session:{keepAlive:false},scanner:{canSetOcrKey:isAdmin},emailRecipients:{canEdit:isAdmin}};}
 function migratePermissions(oldPerms){if(oldPerms&&oldPerms.dashboard)return oldPerms;return getDefaultPermissions(false);}
 // ==================== PWA Install & Service Worker ====================
 // تسجيل الـ Service Worker (بيشتغل بس لو الملف sw.js موجود فعلاً على نفس الاستضافة)
@@ -6642,7 +6662,7 @@ async function handleLogout() {
 function setAsViewOnly(){appContainer.classList.add('view-only');userInfoDiv.style.display='none';loginButton.style.display='block';document.querySelectorAll('.tab-button').forEach(tabButton=>{tabButton.style.setProperty('display','none','important')});const dashboardTabButton=document.querySelector('.tab-button[data-tab="dashboard"]');if(dashboardTabButton){dashboardTabButton.style.setProperty('display','flex','important');dashboardTabButton.style.setProperty('pointer-events','auto','important');dashboardTabButton.style.setProperty('opacity','1','important');dashboardTabButton.style.setProperty('cursor','pointer','important')}showTab('dashboard',true);}
 function applyPermissions(){if(!currentUser){setAsViewOnly();return}appContainer.classList.remove('view-only');loginButton.style.display='none';userInfoDiv.style.display='flex';userEmailDisplay.textContent=currentUser.email;const perms=currentUser.permissions;document.querySelectorAll('[data-permission]').forEach(el=>{const permKey=el.dataset.permission;const keys=permKey.split('_');let hasPermission=false;if(keys.length===2&&perms[keys[0]]&&typeof perms[keys[0]][keys[1]]!=='undefined'){hasPermission=perms[keys[0]][keys[1]]}el.style.display='';el.style.pointerEvents='';el.style.opacity='';el.style.cursor='';if(hasPermission){if(el.parentElement.classList.contains('buttons-group')||el.classList.contains('tab-button')){el.style.display='flex'}else{el.style.display=''}}else{el.style.display='none'}});if(document.getElementById('existingGroupsContainer'))displayExistingGroups();}
 function readPermissionsFromForm(form){const formData=new FormData(form);const perms=getDefaultPermissions(false);for(const pageName in perms){for(const permName in perms[pageName]){const key=`${pageName}_${permName}`;if(formData.has(key))perms[pageName][permName]=true}}perms.dashboard.visible=true;return perms}
-const permissionLabelsMap={dashboard:{label:'Dashboard',visible:'View Page',manageCompatibility:'Manage Compatibility',canBackup:'Full DB Export'},dataManagement:{label:'Data Management',visible:'View Page',canImport:'Can Import',canExport:'Can Export',canDelete:'Can Delete'},addEditLaptop:{label:'Add/Edit Laptop',visible:'View Page'},spareParts:{label:'Spare Parts',visible:'View Page',canAdd:'Can Add/Edit',canUse:'Can Use',canDeduct:'Can Deduct',canDelete:'Can Delete',canRollback:'Can Rollback Transfer',canRollbackUsage:'Can Rollback Usage',canLock:'Can Lock/Unlock Cards',canUseLocked:'Can Use Locked Cards',canSetLocation:'Can Edit Site Location',canEditUsage:'Can Edit Usage Records'},incidents:{label:'Incidents',visible:'View Page'},logs:{label:'Logs',visible:'View Page',canClear:'Can Clear'},manageUsers:{label:'Manage Users',visible:'View Page'},liveUsers:{label:'Live Users',visible:'View Page',canTerminate:'Can Terminate Sessions'},warrantySheet:{label:'Warranty Sheet (Data Reports)',canManage:'Upload / Update sheet + Missing disks report'},qrSystem:{label:'QR System',access:'Access QR Scanner'},notifications:{label:'Notifications',receive:'Receive Log Notifications'},session:{label:'Session',keepAlive:'Stay Logged In (no idle logout)'},scanner:{label:'Serial Scanner',canSetOcrKey:'Set OCR Key'},emailRecipients:{label:'Email Recipients',canEdit:'Edit Email Recipients / CC'},itWorkspace:{label:'IT Workspace',visible:'View Page'},deviceLookup:{label:'Device Lookup',visible:'View Page',canUpload:'Can Upload Reports',canViewBitlocker:'Can View BitLocker Keys',canManageAuto:'Can Manage Auto Reports',canViewAutoReports:'Can View Auto Report Results'},warrantyCheck:{label:'Warranty Records (inside Device Lookup)',canAdd:'Devices: Can Add',canEdit:'Devices: Can Edit',canDelete:'Devices: Can Delete',canAddVendor:'Vendors: Can Add',canEditVendor:'Vendors: Can Edit',canDeleteVendor:'Vendors: Can Delete'},printers:{label:'Printers',visible:'View Page',canAdd:'Can Add',canEdit:'Can Edit',canDelete:'Can Delete'},warrantyWidget:{label:'Warranty Widget (Dashboard)',visible:'View Widget'},maintenanceCentre:{label:'Maintenance Centre',visible:'View Page',canEditPrices:'Can Edit Price List',canManageRecords:'Can Manage Records (manual entries, re-price)',canExport:'Can Export Report'}};
+const permissionLabelsMap={dashboard:{label:'Dashboard',visible:'View Page',manageCompatibility:'Manage Compatibility',canBackup:'Full DB Export'},dataManagement:{label:'Data Management',visible:'View Page',canImport:'Can Import',canExport:'Can Export',canDelete:'Can Delete'},addEditLaptop:{label:'Add/Edit Laptop',visible:'View Page'},spareParts:{label:'Spare Parts',visible:'View Page',canAdd:'Can Add/Edit',canUse:'Can Use',canDeduct:'Can Deduct',canDelete:'Can Delete',canRollback:'Can Rollback Transfer',canRollbackUsage:'Can Rollback Usage',canLock:'Can Lock/Unlock Cards',canUseLocked:'Can Use Locked Cards',canSetLocation:'Can Edit Site Location',canEditUsage:'Can Edit Usage Records'},incidents:{label:'Incidents',visible:'View Page'},logs:{label:'Logs',visible:'View Page',canClear:'Can Clear'},manageUsers:{label:'Manage Users',visible:'View Page'},liveUsers:{label:'Live Users',visible:'View Page',canTerminate:'Can Terminate Sessions'},warrantySheet:{label:'Warranty Sheet (Data Reports)',canManage:'Upload / Update sheet + Missing disks report'},qrSystem:{label:'QR System',access:'Access QR Scanner'},notifications:{label:'Notifications',receive:'Receive Log Notifications'},session:{label:'Session',keepAlive:'Stay Logged In (no idle logout)'},scanner:{label:'Serial Scanner',canSetOcrKey:'Set OCR Key'},emailRecipients:{label:'Email Recipients',canEdit:'Edit Email Recipients / CC'},itWorkspace:{label:'IT Workspace',visible:'View Page'},upgradeTracker:{label:'Upgrade Tracker',visible:'View Page',canEdit:'Import / Edit',canDelete:'Delete Project'},deviceLookup:{label:'Device Lookup',visible:'View Page',canUpload:'Can Upload Reports',canViewBitlocker:'Can View BitLocker Keys',canManageAuto:'Can Manage Auto Reports',canViewAutoReports:'Can View Auto Report Results'},warrantyCheck:{label:'Warranty Records (inside Device Lookup)',canAdd:'Devices: Can Add',canEdit:'Devices: Can Edit',canDelete:'Devices: Can Delete',canAddVendor:'Vendors: Can Add',canEditVendor:'Vendors: Can Edit',canDeleteVendor:'Vendors: Can Delete'},printers:{label:'Printers',visible:'View Page',canAdd:'Can Add',canEdit:'Can Edit',canDelete:'Can Delete'},warrantyWidget:{label:'Warranty Widget (Dashboard)',visible:'View Widget'},maintenanceCentre:{label:'Maintenance Centre',visible:'View Page',canEditPrices:'Can Edit Price List',canManageRecords:'Can Manage Records (manual entries, re-price)',canExport:'Can Export Report'}};
 function renderPermissionsAccessReport(){
     const container=document.getElementById('permissionsAccessReportContainer');
     if(!container)return;
@@ -6654,7 +6674,7 @@ function renderPermissionsAccessReport(){
         {t:'Data Management',i:'fa-database',s:['dataManagement','addEditLaptop']},
         {t:'Spare Parts',i:'fa-boxes-stacked',s:['spareParts']},
         {t:'Maintenance Centre',i:'fa-screwdriver-wrench',s:['maintenanceCentre']},
-        {t:'Workspace',i:'fa-briefcase',s:['incidents','itWorkspace']},
+        {t:'Workspace',i:'fa-briefcase',s:['incidents','itWorkspace','upgradeTracker']},
         {t:'Device Lookup',i:'fa-magnifying-glass',s:['deviceLookup','warrantyCheck','warrantySheet']},
         {t:'Printers',i:'fa-print',s:['printers']},
         {t:'Admin',i:'fa-user-shield',s:['logs','manageUsers','liveUsers']},
@@ -11634,7 +11654,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261213115000';
+var APP_VERSION='20261214054223';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12212,7 +12232,7 @@ var PAGES=[
 {t:'Data Management',i:'fa-database',s:[['dataManagement','Data Management'],['addEditLaptop','Add / Edit Laptop']]},
 {t:'Spare Parts',i:'fa-boxes-stacked',s:[['spareParts','Spare Parts']]},
 {t:'Maintenance Centre',i:'fa-screwdriver-wrench',s:[['maintenanceCentre','Maintenance Centre']]},
-{t:'Workspace',i:'fa-briefcase',s:[['incidents','Incidents'],['itWorkspace','IT Workspace']]},
+{t:'Workspace',i:'fa-briefcase',s:[['incidents','Incidents'],['itWorkspace','IT Workspace'],['upgradeTracker','Upgrade Tracker']]},
 {t:'Device Lookup',i:'fa-magnifying-glass',s:[['deviceLookup','Device Lookup'],['warrantyCheck','Warranty Records'],['warrantySheet','Warranty Sheet (Data Reports)']]},
 {t:'Printers',i:'fa-print',s:[['printers','Printers']]},
 {t:'Admin',i:'fa-user-shield',s:[['logs','Activity Logs'],['manageUsers','Manage Users'],['liveUsers','Live Users']]},
@@ -12311,6 +12331,125 @@ var horiz=k==='ArrowLeft'||k==='ArrowRight',sc=scroller(host,horiz);
 if(horiz){e.preventDefault();if(sc)sc.scrollBy({left:(k==='ArrowRight'?1:-1)*90,behavior:'smooth'});return}
 if(sc){e.preventDefault();sc.scrollBy({top:(k==='ArrowDown'?1:-1)*70,behavior:'smooth'})}
 },true)
+})();
+(function(){
+var host=document.getElementById('it-workspace');if(!host)return;
+var st=document.createElement('style');
+st.textContent='#upgBar{display:flex;gap:6px;max-width:1000px;margin:0 auto 14px;padding:4px;background:var(--secondary-bg-color);border:1px solid var(--border-color);border-radius:12px;width:max-content;max-width:100%}'
++'#upgBar button{border:0;background:transparent;color:var(--secondary-color);padding:8px 16px;border-radius:9px;font-weight:600;cursor:pointer;font-size:.95em}'
++'#upgBar button.on{background:var(--primary-accent-color);color:#fff}'
++'#upgRoot{max-width:1200px;margin:0 auto}'
++'#upgRoot .u-card{background:var(--secondary-bg-color);border:1px solid var(--border-color);border-radius:12px;padding:14px;margin-bottom:14px}'
++'#upgRoot .u-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}'
++'#upgRoot select,#upgRoot input[type=text]{background:var(--input-bg-color);color:var(--text-color);border:1px solid var(--input-border-color);border-radius:8px;padding:8px 10px;min-width:0}'
++'#upgRoot .u-btn{border:1px solid var(--border-color);background:var(--tertiary-bg-color);color:var(--text-color);border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:600}'
++'#upgRoot .u-btn.p{background:var(--primary-accent-color);color:#fff;border-color:transparent}'
++'#upgRoot .u-btn.d{background:var(--danger-color);color:#fff;border-color:transparent}'
++'#upgRoot .u-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}'
++'#upgRoot .u-kpi{border:1px solid var(--border-color);border-radius:10px;padding:10px 12px;background:var(--tertiary-bg-color)}'
++'#upgRoot .u-kl{font-size:.8em;color:var(--secondary-color)}#upgRoot .u-kv{font-size:1.5em;font-weight:800;margin-top:2px}'
++'#upgRoot .u-bar{height:10px;border-radius:999px;background:var(--tertiary-bg-color);overflow:hidden;margin-top:8px}#upgRoot .u-bar i{display:block;height:100%;background:var(--success-color)}'
++'#upgRoot .u-scroll{overflow:auto;max-height:70vh;border:1px solid var(--border-color);border-radius:10px}'
++'#upgRoot table{width:100%;border-collapse:collapse;font-size:.9em}'
++'#upgRoot th,#upgRoot td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border-color);white-space:nowrap}'
++'#upgRoot th{position:sticky;top:0;background:var(--secondary-bg-color);z-index:1}'
++'#upgRoot .u-pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.82em;font-weight:700}'
++'#upgRoot .s-done{background:rgba(34,197,94,.18);color:#16a34a}#upgRoot .s-use{background:rgba(59,130,246,.18);color:#2563eb}#upgRoot .s-pend{background:rgba(245,158,11,.2);color:#b45309}#upgRoot .s-mis{background:rgba(239,68,68,.18);color:#dc2626}#upgRoot .s-man{background:rgba(139,92,246,.18);color:#7c3aed}'
++'#upgRoot .u-mut{color:var(--secondary-color);font-size:.85em}'
++'@media(max-width:640px){#upgRoot .u-row>*{flex:1 1 100%}}';
+document.head.appendChild(st);
+var bar=document.createElement('div');bar.id='upgBar';bar.innerHTML='<button type="button" data-m="ws" class="on"><i class="fa-solid fa-briefcase"></i> Workspace</button><button type="button" data-m="upg" id="upgTabBtn"><i class="fa-solid fa-arrow-up-right-dots"></i> Upgrade Tracker</button>';
+var wsC=host.querySelector('.it-ws-container');
+host.insertBefore(bar,host.firstChild);
+var root=document.createElement('div');root.id='upgRoot';root.style.display='none';host.appendChild(root);
+function perm(k){var p=currentUser&&currentUser.permissions&&currentUser.permissions.upgradeTracker;return !!(p&&p[k])}
+function cr(){var u=currentUser&&users[currentUser.email];return u&&u.password?{username:u.email,password:u.password}:null}
+async function rpc(fn,extra){var c=cr();if(!c)throw new Error('Please log in again.');var r=await supabaseClient.rpc(fn,{payload:Object.assign({},c,extra||{})});if(r.error)throw new Error(r.error.message);return r.data}
+function esc(v){return escapeHtml(v==null?'':String(v))}
+function err(e){showNotification((e&&e.message)||'Something went wrong','error')}
+var projects=[],cur=null,data=null,mode='ws',busy=false,q='',fAct='',fSt='',fW='',unm=[];
+function refreshBar(){var b=bar.querySelector('#upgTabBtn');b.style.display=perm('visible')?'':'none';if(!perm('visible')&&mode==='upg')setMode('ws')}
+function setMode(m){mode=m;bar.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-m')===m)});if(wsC)wsC.style.display=m==='ws'?'':'none';root.style.display=m==='upg'?'':'none';if(m==='upg')init()}
+bar.addEventListener('click',function(e){var b=e.target.closest('button');if(b)setMode(b.getAttribute('data-m'))});
+setInterval(refreshBar,1500);refreshBar();
+function kindOf(a){a=String(a||'');if(/ssd|hdd|disk/i.test(a))return 'disk';if(/ltsc|os\b|windows/i.test(a))return 'os';if(/ram|memory/i.test(a))return 'ram';return 'man'}
+function gb(m){var x=/([\d.]+)\s*GB/i.exec(String(m||''));return x?Math.round(parseFloat(x[1])):0}
+function calc(r){
+var act=r.a>=0&&data.actions[r.a]?data.actions[r.a]:'';var k=kindOf(act);
+var uses=r.use||[];var useDone=k==='disk'?uses.some(function(u){return u.t==='SSD'}):k==='ram'?uses.some(function(u){return u.t==='RAM'}):false;
+var pdq=false;if(k==='disk')pdq=!!r.ssd&&!r.s0;else if(k==='os')pdq=/ltsc/i.test(r.os||'');else if(k==='ram')pdq=gb(r.mem)>(r.r0||0);
+var already=k==='disk'&&r.s0===1;var s,c,done=false;
+if(r.done){s='Done (manual)';c='s-man';done=true}
+else if(already){s='Already SSD';c='s-done';done=true}
+else if(pdq){s='Confirmed';c='s-done';done=true}
+else if(useDone){s='Use recorded, awaiting PDQ';c='s-use'}
+else s='Pending',c='s-pend';
+var note='';if(pdq&&k!=='os'&&!useDone&&!already&&!r.done)note='PDQ shows change, no Use record';
+if(useDone&&pdq)note='Use + PDQ match';
+return {act:act,k:k,useDone:useDone,pdq:pdq,already:already,s:s,c:c,done:done,note:note}}
+function wlab(w){return w===1?'WFH':w===2?'WFS':'-'}
+function useTxt(r){return (r.use||[]).map(function(u){return u.t+' '+(u.b||'')+' '+(u.m||'')+(u.p?' (plan)':'')+' '+String(u.d||'').slice(0,10)}).join('; ')}
+async function init(){if(busy)return;busy=true;try{projects=await rpc('upg_list');if(cur&&!projects.some(function(p){return p.id===cur}))cur=null;if(!cur&&projects.length)cur=projects[0].id;if(cur)await loadView();else data=null}catch(e){err(e)}busy=false;render()}
+async function loadView(){data=await rpc('upg_view',{id:cur})}
+function render(){
+var canE=perm('canEdit'),canD=perm('canDelete');
+var h='<div class="u-card"><div class="u-row"><h3 style="margin:0;flex:1 1 auto"><i class="fa-solid fa-arrow-up-right-dots" style="color:var(--primary-accent-color)"></i> Upgrade Tracker</h3>';
+h+='<select id="upgSel">'+(projects.length?projects.map(function(p){return '<option value="'+p.id+'"'+(p.id===cur?' selected':'')+'>'+esc(p.name)+' ('+p.total+')</option>'}).join(''):'<option value="">No projects yet</option>')+'</select>';
+if(canE)h+='<button class="u-btn p" id="upgImp"><i class="fa-solid fa-file-import"></i> Import Excel</button><input type="file" id="upgFile" accept=".xlsx,.xls,.csv" style="display:none">';
+h+='<button class="u-btn" id="upgRef"><i class="fa-solid fa-rotate"></i> Refresh</button>';
+if(data)h+='<button class="u-btn" id="upgExp"><i class="fa-solid fa-file-export"></i> Export</button>';
+if(data&&canD)h+='<button class="u-btn d" id="upgDel"><i class="fa-solid fa-trash"></i> Delete project</button>';
+h+='</div></div>';
+if(unm.length){h+='<div class="u-card"><b>Not matched ('+unm.length+')</b> <span class="u-mut">skipped, not in PDQ/assets</span><div class="u-scroll" style="margin-top:8px;max-height:200px"><table><thead><tr><th>Name</th><th>Serial</th><th>Reason</th></tr></thead><tbody>'+unm.map(function(x){return '<tr><td>'+esc(x.n)+'</td><td>'+esc(x.s)+'</td><td>'+esc(x.why)+'</td></tr>'}).join('')+'</tbody></table></div><div style="margin-top:8px"><button class="u-btn" id="upgUnmX">Dismiss</button></div></div>'}
+if(!data){h+='<div class="u-card u-mut">'+(projects.length?'Select a project.':'Import an Excel file with device names and/or serials to start a project.')+'</div>';root.innerHTML=h;wire();return}
+var rows=data.rows.map(function(r){return {r:r,c:calc(r)}});
+var tot=rows.length,dn=rows.filter(function(x){return x.c.done}).length,useOnly=rows.filter(function(x){return !x.c.done&&x.c.useDone}).length;
+function grp(f){var t=0,d=0;rows.forEach(function(x){if(f(x)){t++;if(x.c.done)d++}});return [d,t]}
+var wfh=grp(function(x){return x.r.w===1}),wfs=grp(function(x){return x.r.w===2});
+var pct=tot?Math.round(dn*100/tot):0;
+h+='<div class="u-card"><div class="u-kpis"><div class="u-kpi"><div class="u-kl">Done</div><div class="u-kv">'+dn+' <span class="u-mut">of '+tot+'</span></div></div><div class="u-kpi"><div class="u-kl">WFH</div><div class="u-kv">'+wfh[0]+' <span class="u-mut">of '+wfh[1]+'</span></div></div><div class="u-kpi"><div class="u-kl">WFS</div><div class="u-kv">'+wfs[0]+' <span class="u-mut">of '+wfs[1]+'</span></div></div><div class="u-kpi"><div class="u-kl">Use recorded, awaiting PDQ</div><div class="u-kv">'+useOnly+'</div></div><div class="u-kpi"><div class="u-kl">Pending</div><div class="u-kv">'+(tot-dn-useOnly)+'</div></div></div><div class="u-bar"><i style="width:'+pct+'%"></i></div><div class="u-mut" style="margin-top:6px">'+pct+'% complete</div>';
+var acts=data.actions||[];if(acts.length){h+='<div class="u-kpis" style="margin-top:10px">'+acts.map(function(a,i){var g=grp(function(x){return x.r.a===i});return '<div class="u-kpi"><div class="u-kl">'+esc(a)+'</div><div class="u-kv">'+g[0]+' <span class="u-mut">of '+g[1]+'</span></div></div>'}).join('')+'</div>'}
+h+='</div>';
+h+='<div class="u-card"><div class="u-row" style="margin-bottom:10px"><input type="text" id="upgQ" placeholder="Search name, serial, user..." value="'+esc(q)+'" style="flex:1 1 220px"><select id="upgFA"><option value="">All actions</option>'+acts.map(function(a,i){return '<option value="'+i+'"'+(fAct===String(i)?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'</select><select id="upgFS"><option value="">All statuses</option>'+['Pending','Use recorded, awaiting PDQ','Confirmed','Already SSD','Done (manual)'].map(function(s){return '<option'+(fSt===s?' selected':'')+'>'+esc(s)+'</option>'}).join('')+'</select><select id="upgFW"><option value="">WFH + WFS</option><option value="1"'+(fW==='1'?' selected':'')+'>WFH</option><option value="2"'+(fW==='2'?' selected':'')+'>WFS</option></select></div>';
+var f=rows.filter(function(x){var r=x.r;if(fAct!==''&&String(r.a)!==fAct)return false;if(fSt&&x.c.s!==fSt)return false;if(fW&&String(r.w)!==fW)return false;if(q){var s=(r.name+' '+r.sn+' '+(r.user||'')+' '+(r.display||'')).toLowerCase();if(s.indexOf(q.toLowerCase())<0)return false}return true});
+h+='<div class="u-mut" style="margin-bottom:6px">'+f.length+' devices</div><div class="u-scroll"><table><thead><tr><th>Device</th><th>Serial</th><th>User</th><th>Employee</th><th>Type</th><th>Required</th><th>Use</th><th>PDQ now</th><th>Status</th>'+(canE?'<th></th>':'')+'</tr></thead><tbody>';
+h+=f.map(function(x){var r=x.r,c=x.c;var pdq=r.ssd?'SSD':(r.hdd?'HDD':'-');pdq+=' · '+esc(r.mem||'-')+(c.k==='os'?' · '+esc(r.os||''):'');
+var u=useTxt(r);
+return '<tr><td><b>'+esc(r.name)+'</b></td><td>'+esc(r.sn)+'</td><td>'+esc(r.user||'-')+'</td><td>'+esc(r.display||'-')+'</td><td>'+wlab(r.w)+'</td><td>'+esc(c.act||'-')+'</td><td>'+(u?esc(u):'<span class="u-mut">none</span>')+'</td><td>'+pdq+'</td><td><span class="u-pill '+c.c+'">'+esc(c.s)+'</span>'+(c.note?'<div class="u-mut">'+esc(c.note)+'</div>':'')+'</td>'+(canE?'<td><button class="u-btn" data-done="'+r.aid+'" data-v="'+(r.done?0:1)+'">'+(r.done?'Undo':'Mark done')+'</button> <button class="u-btn" data-rm="'+r.aid+'" title="Remove from project"><i class="fa-solid fa-xmark"></i></button></td>':'')+'</tr>'}).join('');
+h+='</tbody></table></div></div>';
+root.innerHTML=h;wire()}
+function wire(){
+var $=function(s){return root.querySelector(s)};
+var sel=$('#upgSel');if(sel)sel.onchange=async function(){cur=parseInt(sel.value)||null;q='';fAct='';fSt='';fW='';unm=[];if(cur){try{await loadView()}catch(e){err(e)}}else data=null;render()};
+var rf=$('#upgRef');if(rf)rf.onclick=function(){init()};
+var ux=$('#upgUnmX');if(ux)ux.onclick=function(){unm=[];render()};
+var ip=$('#upgImp'),fi=$('#upgFile');if(ip&&fi){ip.onclick=function(){fi.value='';fi.click()};fi.onchange=function(){if(fi.files[0])importFile(fi.files[0])}}
+var qi=$('#upgQ');if(qi)qi.oninput=function(){q=qi.value;var p=qi.selectionStart;render();var n=root.querySelector('#upgQ');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}};
+var fa=$('#upgFA');if(fa)fa.onchange=function(){fAct=fa.value;render()};
+var fs=$('#upgFS');if(fs)fs.onchange=function(){fSt=fs.value;render()};
+var fw=$('#upgFW');if(fw)fw.onchange=function(){fW=fw.value;render()};
+var ex=$('#upgExp');if(ex)ex.onclick=exportXlsx;
+var dl=$('#upgDel');if(dl)dl.onclick=function(){var nm=(projects.find(function(p){return p.id===cur})||{}).name||'';confirmAction('Delete project "'+nm+'" permanently? This cannot be undone.',async function(){try{await rpc('upg_delete',{id:cur});cur=null;data=null;await init();showNotification('Project deleted')}catch(e){err(e)}})};
+root.querySelectorAll('[data-done]').forEach(function(b){b.onclick=async function(){try{await rpc('upg_set_done',{id:cur,aid:parseInt(b.getAttribute('data-done')),done:b.getAttribute('data-v')==='1'});await loadView();render()}catch(e){err(e)}}});
+root.querySelectorAll('[data-rm]').forEach(function(b){b.onclick=function(){confirmAction('Remove this device from the project?',async function(){try{await rpc('upg_remove_devices',{id:cur,aids:[parseInt(b.getAttribute('data-rm'))]});await init()}catch(e){err(e)}})}})}
+function pick(o,names){for(var k in o){var n=String(k).toLowerCase().replace(/[^a-z0-9]/g,'');for(var i=0;i<names.length;i++)if(n===names[i])return o[k]}return ''}
+async function importFile(file){
+try{var buf=await file.arrayBuffer();var wb=XLSX.read(buf,{type:'array'});var ws=wb.Sheets[wb.SheetNames[0]];var js=XLSX.utils.sheet_to_json(ws,{defval:''});
+var rows=[];js.forEach(function(o){var n=String(pick(o,['computername','devicename','name','hostname','device'])||'').trim(),s=String(pick(o,['computerserialnumber','serialnumber','serial','sn'])||'').trim();if(!n&&!s)return;
+var w=String(pick(o,['wfswfh','wfhwfs','wfs','wfh','workmode'])||'').toUpperCase().trim();
+rows.push({n:n,s:s,a:String(pick(o,['status','upgrade','action','required','plan'])||'').trim(),w:/WFH/.test(w)?'WFH':/WFS/.test(w)?'WFS':'',d:String(pick(o,['diskdrivephysicaldisktype','disktype','disk'])||'').trim()})});
+if(!rows.length){showNotification('No device rows found in the file','error');return}
+var def=(wb.SheetNames[0]||'').trim();
+var r=await Swal.fire({title:'Project name',input:'text',inputValue:def,showCancelButton:true,confirmButtonText:'Import ('+rows.length+' devices)',inputValidator:function(v){if(!String(v||'').trim())return 'Enter a project name'}});
+if(!r.isConfirmed)return;
+var res=await rpc('upg_import',{name:String(r.value).trim(),rows:rows});
+unm=res.unmatched||[];cur=res.id;showNotification('Imported '+res.imported+' of '+res.rows+' devices');await init()}
+catch(e){err(e)}}
+function exportXlsx(){
+if(!data)return;var nm=(projects.find(function(p){return p.id===cur})||{}).name||'project';
+var out=data.rows.map(function(r){var c=calc(r);return {'Project':nm,'Device':r.name,'Serial':r.sn,'User':r.user||'','Employee':r.display||'','Type':wlab(r.w),'Required upgrade':c.act,'Use recorded':c.useDone?'Yes':'No','Use details':useTxt(r),'PDQ disk now':r.ssd?'SSD':(r.hdd?'HDD':''),'PDQ RAM':r.mem||'','PDQ OS':r.os||'','Last scan':r.scan?String(r.scan).slice(0,10):'','Baseline had SSD':r.s0?'Yes':'No','PDQ confirms':c.pdq?'Yes':'No','Status':c.s,'Note':c.note}});
+var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(out),'Upgrades');
+XLSX.writeFile(wb,'Upgrade_'+nm.replace(/[^\w-]+/g,'_')+'_'+new Date().toISOString().slice(0,10)+'.xlsx')}
 })();
 (function(){
 var root=document.getElementById('maintenance-centre');if(!root)return;

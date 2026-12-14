@@ -4393,3 +4393,100 @@ begin
 end $p$;
 
 drop index if exists public.dl_disks_name_idx;
+
+create table if not exists public.upg_projects (
+  id serial primary key,
+  name text not null,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  actions text[] not null default '{}',
+  devices jsonb not null default '{}'::jsonb
+);
+create unique index if not exists upg_projects_name_uq on public.upg_projects (lower(name));
+alter table public.upg_projects enable row level security;
+
+create or replace function public.upg_list(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'visible') then raise exception 'Permission denied'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'created_by', p.created_by, 'created_at', p.created_at, 'total', (select count(*) from jsonb_object_keys(p.devices))) order by p.created_at desc) from upg_projects p), '[]'::jsonb);
+end $f$;
+
+create or replace function public.upg_import(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_name text := trim(coalesce(payload->>'name','')); v_id int; v_actions text[]; v_old jsonb; v_res jsonb; v_new jsonb; v_dev jsonb;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  if v_name = '' then raise exception 'Project name is required'; end if;
+  if jsonb_typeof(payload->'rows') is distinct from 'array' or jsonb_array_length(payload->'rows') = 0 then raise exception 'No devices to import'; end if;
+  select id, actions, devices into v_id, v_actions, v_old from upg_projects where lower(name) = lower(v_name);
+  if v_id is null then
+    insert into upg_projects(name, created_by) values (v_name, payload->>'username') returning id, actions, devices into v_id, v_actions, v_old;
+  end if;
+  v_actions := v_actions || coalesce(array(select distinct trim(e->>'a') from jsonb_array_elements(payload->'rows') e where coalesce(trim(e->>'a'),'') <> '' and not (trim(e->>'a') = any(v_actions))), '{}');
+  with r as (
+    select ord, nullif(trim(e->>'n'),'') n, nullif(trim(e->>'s'),'') s, coalesce(trim(e->>'a'),'') a,
+      case upper(trim(coalesce(e->>'w',''))) when 'WFH' then 1 when 'WFS' then 2 else 0 end w, upper(trim(coalesce(e->>'d',''))) d
+    from jsonb_array_elements(payload->'rows') with ordinality t(e, ord)
+  ), r1 as (
+    select r.*, m.name pn, m.memory,
+      coalesce(case when public._dl_good_serial(m.serial) then lower(trim(m.serial)) end, case when public._dl_good_serial(r.s) then lower(trim(r.s)) end) sl,
+      exists (select 1 from dl_disks dd join dl_batches b on b.id = dd.batch_id and b.active where dd.name_lc = lower(r.n) and upper(dd.dtype) = 'SSD') pssd
+    from r left join lateral (select dm.name, dm.serial, dm.memory from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active where dm.name_lc = lower(r.n) limit 1) m on true
+  ), r2 as (
+    select r1.*, a.id aid from r1 left join (select lower(trim(serial_number)) sl, min(id) id from assets where serial_number is not null group by 1) a on a.sl = r1.sl
+  ), ok as (
+    select distinct on (aid) * from r2 where aid is not null order by aid, ord
+  )
+  select jsonb_build_object(
+    'dev', coalesce((select jsonb_object_agg(ok.aid::text, jsonb_build_array(case when ok.a = '' then -1 else array_position(v_actions, ok.a) - 1 end, ok.w, case when ok.pssd or ok.d = 'SSD' then 1 else 0 end, coalesce(round(nullif(regexp_replace(coalesce(ok.memory,''), '[^0-9.]', '', 'g'), '')::numeric)::int, 0), 0)) from ok), '{}'::jsonb),
+    'un', coalesce((select jsonb_agg(jsonb_build_object('n', r2.n, 's', r2.s, 'why', case when r2.sl is null then 'Not found in PDQ report and no valid serial' else 'Serial not found in assets' end) order by r2.ord) from r2 where r2.aid is null), '[]'::jsonb),
+    'rows', (select count(*) from r2)
+  ) into v_res;
+  v_new := v_res->'dev';
+  v_dev := v_old || coalesce((select jsonb_object_agg(k, case when v_old ? k then jsonb_build_array(n->0, n->1, v_old->k->2, v_old->k->3, v_old->k->4) else n end) from jsonb_each(v_new) e(k, n)), '{}'::jsonb);
+  update upg_projects set actions = v_actions, devices = v_dev, updated_at = now() where id = v_id;
+  return jsonb_build_object('id', v_id, 'name', v_name, 'imported', (select count(*) from jsonb_object_keys(v_new)), 'total', (select count(*) from jsonb_object_keys(v_dev)), 'rows', v_res->'rows', 'unmatched', v_res->'un');
+end $f$;
+
+create or replace function public.upg_view(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_res jsonb;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'visible') then raise exception 'Permission denied'; end if;
+  select jsonb_build_object('id', p.id, 'name', p.name, 'actions', to_jsonb(p.actions), 'created_by', p.created_by, 'created_at', p.created_at,
+    'rows', coalesce((
+      select jsonb_agg(jsonb_build_object('aid', x.aid, 'sn', x.sn, 'name', m.name, 'user', m.usr, 'display', m.display_name, 'os', m.os_name, 'mem', m.memory, 'scan', m.scan_date,
+        'a', (x.v->>0)::int, 'w', (x.v->>1)::int, 's0', (x.v->>2)::int, 'r0', (x.v->>3)::int, 'done', (x.v->>4)::int,
+        'ssd', dk.ssd, 'hdd', dk.hdd, 'disks', dk.n, 'use', us.u) order by m.name nulls last, x.sn)
+      from (select (e.key)::bigint aid, e.value v, a.serial_number sn, lower(trim(a.serial_number)) sl from jsonb_each(p.devices) e left join assets a on a.id = (e.key)::bigint) x
+      left join lateral (select dm.name, dm.usr, dm.display_name, dm.os_name, dm.memory, dm.scan_date, dm.name_lc from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active where dm.serial_lc = x.sl limit 1) m on true
+      left join lateral (select bool_or(upper(dd.dtype) = 'SSD') ssd, bool_or(upper(dd.dtype) = 'HDD') hdd, count(*) n from dl_disks dd join dl_batches b on b.id = dd.batch_id and b.active where dd.name_lc = m.name_lc) dk on true
+      left join lateral (select jsonb_agg(jsonb_build_object('t', u.type, 'b', u.brand, 'm', u.model, 'd', u.date, 'p', u.upgrade_plan, 'u', u.account) order by u.date) u from usagehistory u where lower(trim(u.dest_sn)) = x.sl and u.type in ('SSD','RAM')) us on true
+    ), '[]'::jsonb))
+  into v_res from upg_projects p where p.id = v_id;
+  if v_res is null then raise exception 'Project not found'; end if;
+  return v_res;
+end $f$;
+
+create or replace function public.upg_set_done(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_k text := payload->>'aid'; v_done int := case when (payload->>'done')::boolean then 1 else 0 end;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  update upg_projects set devices = jsonb_set(devices, array[v_k, '4'], to_jsonb(v_done)), updated_at = now() where id = v_id and devices ? v_k;
+  return jsonb_build_object('ok', found);
+end $f$;
+
+create or replace function public.upg_remove_devices(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_n int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  update upg_projects set devices = devices - array(select jsonb_array_elements_text(payload->'aids')), updated_at = now() where id = v_id;
+  select count(*) into v_n from upg_projects p, jsonb_object_keys(p.devices) where p.id = v_id;
+  return jsonb_build_object('total', v_n);
+end $f$;
+
+create or replace function public.upg_delete(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canDelete') then raise exception 'Permission denied'; end if;
+  delete from upg_projects where id = (payload->>'id')::int;
+  return jsonb_build_object('ok', true);
+end $f$;
