@@ -4455,7 +4455,7 @@ begin
   select jsonb_build_object('id', p.id, 'name', p.name, 'actions', to_jsonb(p.actions), 'created_by', p.created_by, 'created_at', p.created_at,
     'rows', coalesce((
       select jsonb_agg(jsonb_build_object('aid', x.aid, 'sn', x.sn, 'name', m.name, 'user', m.usr, 'display', m.display_name, 'os', m.os_name, 'mem', m.memory, 'scan', m.scan_date,
-        'a', (x.v->>0)::int, 'w', (x.v->>1)::int, 's0', (x.v->>2)::int, 'r0', (x.v->>3)::int, 'done', (x.v->>4)::int,
+        'a', x.v->0, 'w', (x.v->>1)::int, 's0', (x.v->>2)::int, 'r0', (x.v->>3)::int, 'done', (x.v->>4)::int,
         'ssd', dk.ssd, 'hdd', dk.hdd, 'disks', dk.n, 'use', us.u) order by m.name nulls last, x.sn)
       from (select (e.key)::bigint aid, e.value v, a.serial_number sn, lower(trim(a.serial_number)) sl from jsonb_each(p.devices) e left join assets a on a.id = (e.key)::bigint) x
       left join lateral (select dm.name, dm.usr, dm.display_name, dm.os_name, dm.memory, dm.scan_date, dm.name_lc from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active where dm.serial_lc = x.sl limit 1) m on true
@@ -4489,4 +4489,25 @@ begin
   if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canDelete') then raise exception 'Permission denied'; end if;
   delete from upg_projects where id = (payload->>'id')::int;
   return jsonb_build_object('ok', true);
+end $f$;
+
+create or replace function public.upg_set_action(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_actions text[]; v_dev jsonb; v_acts text[]; v_idx jsonb; v_k text; v_n int := 0; v_t text;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  select actions, devices into v_actions, v_dev from upg_projects where id = v_id for update;
+  if v_dev is null then raise exception 'Project not found'; end if;
+  v_acts := coalesce(array(select distinct trim(x) from jsonb_array_elements_text(coalesce(payload->'acts','[]'::jsonb)) x where trim(x) <> ''), '{}');
+  foreach v_t in array v_acts loop
+    if not (v_t = any(v_actions)) then v_actions := v_actions || v_t; end if;
+  end loop;
+  select coalesce(jsonb_agg(array_position(v_actions, a) - 1 order by array_position(v_actions, a)), '[]'::jsonb) into v_idx from unnest(v_acts) a;
+  for v_k in select jsonb_array_elements_text(coalesce(payload->'aids','[]'::jsonb)) loop
+    if v_dev ? v_k then
+      v_dev := jsonb_set(v_dev, array[v_k, '0'], case when jsonb_array_length(v_idx) = 0 then to_jsonb(-1) when jsonb_array_length(v_idx) = 1 then v_idx->0 else v_idx end);
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  update upg_projects set actions = v_actions, devices = v_dev, updated_at = now() where id = v_id;
+  return jsonb_build_object('ok', true, 'updated', v_n, 'actions', to_jsonb(v_actions));
 end $f$;
