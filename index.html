@@ -11656,7 +11656,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261214092005';
+var APP_VERSION='20261214092852';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12365,18 +12365,20 @@ function esc(v){return escapeHtml(v==null?'':String(v))}
 function err(e){showNotification((e&&e.message)||'Something went wrong','error')}
 var projects=[],cur=null,data=null,busy=false,q='',fAct='',fSt='',fW='',unm=[],wasOn=false;
 setInterval(function(){var on=host.classList.contains('active');if(on&&!wasOn&&perm('visible'))init();wasOn=on},400);
-var KL={replace:'Replace HDD with SSD',add_ssd:'Add an SSD',ram:'Add RAM',os:'Change OS to LTSC',manual:'Manual (I mark done)'};
-function kcode(a){var m=data&&data.kinds&&data.kinds[a];if(m&&KL[m])return m;a=String(a||'');if(/ram|memory/i.test(a))return 'ram';if(/ltsc|\bos\b|windows/i.test(a))return 'os';if(/add.*ssd/i.test(a))return 'add_ssd';if(/ssd|hdd|disk/i.test(a))return 'replace';return 'manual'}
+var KL={replace:'Replace HDD with SSD',add_ssd:'Add an SSD',ram:'Add RAM',os:'Change OS to LTSC',manual:'Manual (I mark done)',ramos:'Add RAM + Change OS to LTSC',pc:'User moves to another computer'};
+function kcode(a){var m=data&&data.kinds&&data.kinds[a];if(m&&KL[m])return m;a=String(a||'');if(/cpu|processor/i.test(a))return 'pc';if(/ram|memory/i.test(a))return 'ram';if(/ltsc|\bos\b|windows/i.test(a))return 'os';if(/add.*ssd/i.test(a))return 'add_ssd';if(/ssd|hdd|disk/i.test(a))return 'replace';return 'manual'}
 function kindOf(a){var c=kcode(a);return c==='replace'||c==='add_ssd'?'disk':c==='manual'?'man':c}
+function otherPcs(r){var s=String(r.sn||'').toLowerCase();return (r.moved||[]).filter(function(m){return String(m.s||'').toLowerCase()!==s})}
 function gb(m){var x=/([\d.]+)\s*GB/i.exec(String(m||''));return x?Math.round(parseFloat(x[1])):0}
 function reqIdx(r){return Array.isArray(r.a)?r.a:(typeof r.a==='number'&&r.a>=0?[r.a]:[])}
 function calc(r){
 var uses=r.use||[];var reqs=reqIdx(r).map(function(i){var a=data.actions[i]||'';var k=kindOf(a);
-var ud=k==='disk'?uses.some(function(u){return u.t==='SSD'}):k==='ram'?uses.some(function(u){return u.t==='RAM'}):false;
-var pdq=false;if(k==='disk')pdq=!!r.ssd&&!r.s0;else if(k==='os')pdq=/ltsc/i.test(r.os||'');else if(k==='ram')pdq=gb(r.mem)>(r.r0||0);
+var ud=k==='disk'?uses.some(function(u){return u.t==='SSD'}):(k==='ram'||k==='ramos')?uses.some(function(u){return u.t==='RAM'}):false;
+var pdq=false;if(k==='disk')pdq=!!r.ssd&&!r.s0;else if(k==='os')pdq=/ltsc/i.test(r.os||'');else if(k==='ram')pdq=gb(r.mem)>(r.r0||0);else if(k==='ramos')pdq=(gb(r.mem)>(r.r0||0)||ud)&&/ltsc/i.test(r.os||'');else if(k==='pc')pdq=otherPcs(r).length>0;
 var already=kcode(a)==='replace'&&r.s0===1;
 var dn=pdq||already||(k==='man'&&!!r.done);
-return {i:i,a:a,k:k,use:ud,pdq:pdq,already:already,done:dn}});
+var det='';if(k==='pc'&&pdq)det='User now on '+otherPcs(r).map(function(m){return m.n}).join(', ');if(k==='ramos'&&!dn){var ro=gb(r.mem)>(r.r0||0)||ud,lo=/ltsc/i.test(r.os||'');if(ro&&!lo)det='RAM done, waiting for LTSC';else if(lo&&!ro)det='LTSC done, waiting for RAM'}
+return {i:i,a:a,k:k,use:ud,pdq:pdq,already:already,done:dn,det:det}});
 var allD=reqs.length>0&&reqs.every(function(x){return x.done});
 var s,c,done=false;
 if(!reqs.length){s='Not set';c='s-pend'}
@@ -12386,7 +12388,7 @@ else if(reqs.some(function(x){return x.done})){s='Partial';c='s-use'}
 else if(reqs.every(function(x){return x.done||x.use})){s='Use recorded, awaiting PDQ';c='s-use'}
 else{s='Pending';c='s-pend'}
 var useAny=reqs.some(function(x){return x.use});
-var note='';if(done&&!r.done&&reqs.some(function(x){return x.pdq&&(x.k==='disk'||x.k==='ram')&&!x.use}))note='PDQ shows change, no Use record';
+var note='';var dets=reqs.map(function(x){return x.det}).filter(Boolean).join('; ');if(dets)note=dets;else if(done&&!r.done&&reqs.some(function(x){return x.pdq&&(x.k==='disk'||x.k==='ram')&&!x.use}))note='PDQ shows change, no Use record';
 else if(done&&useAny&&!r.done)note='Use + PDQ match';
 return {reqs:reqs,act:reqs.map(function(x){return x.a}).join(' + '),useDone:useAny,s:s,c:c,done:done,note:note,k:reqs.length?reqs[0].k:'man'}}
 function reqCell(r,c){return c.reqs.length?c.reqs.map(function(y){return '<span class="u-pill '+(y.done||c.done?'s-done':y.use?'s-use':'s-pend')+'" style="margin:1px 2px 1px 0">'+(y.done||c.done?'&#10003; ':y.use?'&#8226; ':'')+esc(y.a)+'</span>'}).join(' '):'<span class="u-mut">-</span>'}
@@ -12417,7 +12419,7 @@ if(acts.length){h+='<div class="u-card"><b>What happens for each Required</b><di
 h+='<div class="u-card"><div class="u-row" style="margin-bottom:10px"><input type="text" id="upgQ" placeholder="Search name, serial, user..." value="'+esc(q)+'" style="flex:1 1 220px"><select id="upgFA"><option value="">All actions</option>'+acts.map(function(a,i){return '<option value="'+i+'"'+(fAct===String(i)?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'</select><select id="upgFS"><option value="">All statuses</option>'+['Pending','Use recorded, awaiting PDQ','Partial','Confirmed','Already SSD','Done (manual)','Not set'].map(function(s){return '<option'+(fSt===s?' selected':'')+'>'+esc(s)+'</option>'}).join('')+'</select><select id="upgFW"><option value="">WFH + WFS</option><option value="1"'+(fW==='1'?' selected':'')+'>WFH</option><option value="2"'+(fW==='2'?' selected':'')+'>WFS</option></select></div>';
 var f=rows.filter(function(x){var r=x.r;if(fAct!==''&&reqIdx(r).indexOf(parseInt(fAct))<0)return false;if(fSt&&x.c.s!==fSt)return false;if(fW&&String(r.w)!==fW)return false;if(q){var s=(r.name+' '+r.sn+' '+(r.user||'')+' '+(r.display||'')).toLowerCase();if(s.indexOf(q.toLowerCase())<0)return false}return true});
 h+='<div class="u-mut" style="margin-bottom:6px">'+f.length+' devices</div><div class="u-scroll"><table><thead><tr><th>Device</th><th>Serial</th><th>User</th><th>Employee</th><th>Type</th><th>Required</th><th>Use</th><th>PDQ now</th><th>Status</th>'+(canE?'<th></th>':'')+'</tr></thead><tbody>';
-h+=f.map(function(x){var r=x.r,c=x.c;var pdq=r.ssd?'SSD':(r.hdd?'HDD':'-');pdq+=' · '+esc(r.mem||'-')+(c.reqs.some(function(y){return y.k==='os'})?' · '+esc(r.os||''):'');
+h+=f.map(function(x){var r=x.r,c=x.c;var pdq=r.ssd?'SSD':(r.hdd?'HDD':'-');pdq+=' · '+esc(r.mem||'-')+(c.reqs.some(function(y){return y.k==='os'||y.k==='ramos'})?' · '+esc(r.os||''):'');
 var u=useTxt(r);
 return '<tr><td><b>'+esc(r.name)+'</b></td><td>'+esc(r.sn)+'</td><td>'+esc(r.user||'-')+'</td><td>'+esc(r.display||'-')+'</td><td>'+wlab(r.w)+'</td><td>'+reqCell(r,c)+'</td><td>'+(u?esc(u):'<span class="u-mut">none</span>')+'</td><td>'+pdq+'</td><td><span class="u-pill '+c.c+'">'+esc(c.s)+'</span>'+(c.note?'<div class="u-mut">'+esc(c.note)+'</div>':'')+'</td>'+(canE?'<td><button class="u-btn" data-done="'+r.aid+'" data-v="'+(r.done?0:1)+'">'+(r.done?'Undo':'Mark done')+'</button> <button class="u-btn" data-rm="'+r.aid+'" title="Remove from project"><i class="fa-solid fa-xmark"></i></button></td>':'')+'</tr>'}).join('');
 h+='</tbody></table></div></div>';
