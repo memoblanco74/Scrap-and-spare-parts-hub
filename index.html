@@ -11656,7 +11656,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261214110717';
+var APP_VERSION='20261214111007';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12368,7 +12368,7 @@ setInterval(function(){var on=host.classList.contains('active');if(on&&!wasOn&&p
 var KL={replace:'Replace HDD with SSD',add_ssd:'Add an SSD',ram:'Add RAM',os:'Change OS to LTSC',manual:'Manual (I mark done)',ramos:'Add RAM + Change OS to LTSC',pc:'User moves to another computer',ssdram:'Replace HDD with SSD + Add RAM'};
 function kcode(a){var m=data&&data.kinds&&data.kinds[a];if(m&&KL[m])return m;a=String(a||'');if(/cpu|processor/i.test(a))return 'pc';if(/(ssd|hdd|disk)/i.test(a)&&/ram|memory/i.test(a))return 'ssdram';if(/ram|memory/i.test(a))return 'ram';if(/ltsc|\bos\b|windows/i.test(a))return 'os';if(/add.*ssd/i.test(a))return 'add_ssd';if(/ssd|hdd|disk/i.test(a))return 'replace';return 'manual'}
 function kindOf(a){var c=kcode(a);return c==='replace'||c==='add_ssd'?'disk':c==='manual'?'man':c}
-function otherPcs(r){var base=(r.base||[]).map(function(x){return String(x).toLowerCase()});return (r.moved||[]).filter(function(m){return base.indexOf(String(m.n||'').toLowerCase())<0})}
+function otherPcs(r){var base=(r.base||[]).map(function(x){return String(x).toLowerCase()}),sn=String(r.sn||'').toLowerCase();return (r.moved||[]).filter(function(m){return String(m.s||'').toLowerCase()!==sn&&base.indexOf(String(m.n||'').toLowerCase())<0})}
 function gb(m){var x=/([\d.]+)\s*GB/i.exec(String(m||''));return x?Math.round(parseFloat(x[1])):0}
 function reqIdx(r){return Array.isArray(r.a)?r.a:(typeof r.a==='number'&&r.a>=0?[r.a]:[])}
 function calc(r){
