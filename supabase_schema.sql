@@ -4616,3 +4616,16 @@ begin
 end $m$;
 
 do $m$ declare d text; d2 text; begin d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure); d2 := replace(d, 'last_import = jsonb_build_object(', 'last_import = case when coalesce(payload->>''quiet'','''') = ''true'' then last_import else jsonb_build_object('); d2 := replace(d2, '''dups'', v_res->''dup'') where id = v_id;', '''dups'', v_res->''dup'') end where id = v_id;'); execute d2; end $m$;
+
+create or replace function public.upg_set_noshow(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_id int := (payload->>'id')::int; v_dev jsonb; v_k text; v_n int := 0; v_val int := case when coalesce((payload->>'v')::boolean, true) then 2 else 0 end;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'upgradeTracker', 'canEdit') then raise exception 'Permission denied'; end if;
+  select devices into v_dev from upg_projects where id = v_id for update;
+  if v_dev is null then raise exception 'Project not found'; end if;
+  for v_k in select jsonb_array_elements_text(coalesce(payload->'aids', '[]'::jsonb)) loop
+    if v_dev ? v_k then v_dev := jsonb_set(v_dev, array[v_k, '4'], to_jsonb(v_val)); v_n := v_n + 1; end if;
+  end loop;
+  update upg_projects set devices = v_dev, updated_at = now() where id = v_id;
+  return jsonb_build_object('ok', true, 'updated', v_n);
+end $f$;
