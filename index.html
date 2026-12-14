@@ -11656,7 +11656,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261214101107';
+var APP_VERSION='20261214104224';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12406,7 +12406,7 @@ h+='<button class="u-btn" id="upgRef"><i class="fa-solid fa-rotate"></i> Refresh
 if(data)h+='<button class="u-btn" id="upgExp"><i class="fa-solid fa-file-export"></i> Export</button>';
 if(data&&canD)h+='<button class="u-btn d" id="upgDel"><i class="fa-solid fa-trash"></i> Delete project</button>';
 h+='</div></div>';
-if(unm.length){h+='<div class="u-card"><b>Not matched ('+unm.length+')</b> <span class="u-mut">skipped, not in PDQ/assets</span><div class="u-scroll" style="margin-top:8px;max-height:200px"><table><thead><tr><th>Name</th><th>Serial</th><th>Reason</th></tr></thead><tbody>'+unm.map(function(x){return '<tr><td>'+esc(x.n)+'</td><td>'+esc(x.s)+'</td><td>'+esc(x.why)+'</td></tr>'}).join('')+'</tbody></table></div><div style="margin-top:8px"><button class="u-btn" id="upgUnmX">Dismiss</button></div></div>'}
+var li=data&&data.last_import;if(li&&((li.unmatched||[]).length||(li.dups||[]).length)){var lst=(li.unmatched||[]).map(function(x){return {n:x.n,s:x.s,why:x.why}}).concat((li.dups||[]).map(function(x){return {n:x.n,s:x.s,why:x.why}}));h+='<div class="u-card"><details open><summary style="cursor:pointer"><b>Last import: '+li.imported+' of '+li.rows+' devices</b> <span class="u-mut">'+((li.unmatched||[]).length?(li.unmatched.length+' not matched'):'')+(((li.unmatched||[]).length&&(li.dups||[]).length)?', ':'')+((li.dups||[]).length?((li.dups.length)+' duplicate'):'')+' &middot; '+esc(String(li.at||'').slice(0,16).replace('T',' '))+'</span></summary><div class="u-scroll" style="margin-top:8px;max-height:220px"><table><thead><tr><th>Name</th><th>Serial</th><th>Reason</th></tr></thead><tbody>'+lst.map(function(x){return '<tr><td>'+esc(x.n)+'</td><td>'+esc(x.s)+'</td><td>'+esc(x.why)+'</td></tr>'}).join('')+'</tbody></table></div></details></div>'}
 if(!data){h+='<div class="u-card u-mut">'+(projects.length?'Select a project.':'Import an Excel file with device names and/or serials to start a project.')+'</div>';root.innerHTML=h;wire();return}
 var rows=data.rows.map(function(r){return {r:r,c:calc(r)}});
 var tot=rows.length,dn=rows.filter(function(x){return x.c.done}).length,useOnly=rows.filter(function(x){return !x.c.done&&x.c.useDone}).length;
@@ -12451,7 +12451,7 @@ var def=(wb.SheetNames[0]||'').trim();
 var r=await Swal.fire({title:'Project name',input:'text',inputValue:def,showCancelButton:true,confirmButtonText:'Import ('+rows.length+' devices)',inputValidator:function(v){if(!String(v||'').trim())return 'Enter a project name'}});
 if(!r.isConfirmed)return;
 var res=await rpc('upg_import',{name:String(r.value).trim(),rows:rows});
-unm=res.unmatched||[];cur=res.id;showNotification('Imported '+res.imported+' of '+res.rows+' devices');await init()}
+cur=res.id;showNotification('Imported '+res.imported+' of '+res.rows+' devices'+(res.imported<res.rows?' - see the list below':''),res.imported<res.rows?'warning':'success');await init()}
 catch(e){err(e)}}
 function exportXlsx(){
 if(!data)return;var nm=(projects.find(function(p){return p.id===cur})||{}).name||'project';
