@@ -4583,3 +4583,18 @@ begin
   d2 := replace(d, '(select count(*) from jsonb_object_keys(p.devices))', '((select count(*) from jsonb_object_keys(p.devices)) + jsonb_array_length(p.problems))');
   execute d2;
 end $m$;
+
+do $m$
+declare d text; d2 text; a int; b int;
+begin
+  d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure);
+  d2 := replace(d, 'to_jsonb(ok.pusr)))', 'to_jsonb(ok.pusr), coalesce((select jsonb_agg(dm3.name_lc) from dl_main dm3 join dl_batches b3 on b3.id = dm3.batch_id and b3.active where coalesce(ok.pusr, '''') <> '''' and split_part(dm3.name_lc, ''-'', 1) in (''l'', ''d'') and split_part(dm3.name_lc, ''-'', 2) = ok.pusr), ''[]''::jsonb)))');
+  d2 := replace(d2, 'coalesce(v_old->k->5, n->5))', 'coalesce(v_old->k->5, n->5), coalesce(v_old->k->6, n->6))');
+  execute d2;
+  d := pg_get_functiondef('public.upg_view(jsonb)'::regprocedure);
+  a := position(' left join (select lower(trim(dm2.usr)) u' in d);
+  b := position(' mv on mv.u = x.v->>5' in d);
+  d2 := substring(d from 1 for a - 1) || ' left join (select split_part(dm2.name_lc, ''-'', 2) u, jsonb_agg(jsonb_build_object(''n'', dm2.name, ''s'', dm2.serial, ''d'', dm2.scan_date)) j from dl_main dm2 join dl_batches b2 on b2.id = dm2.batch_id and b2.active where split_part(dm2.name_lc, ''-'', 1) in (''l'', ''d'') and split_part(dm2.name_lc, ''-'', 2) in (select nullif(e2.value->>5, '''') from jsonb_each(p.devices) e2) group by 1) mv on mv.u = x.v->>5' || substring(d from b + length(' mv on mv.u = x.v->>5'));
+  d2 := replace(d2, '''u0'', x.v->>5,', '''u0'', x.v->>5, ''base'', x.v->6,');
+  execute d2;
+end $m$;
