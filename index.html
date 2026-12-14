@@ -4492,6 +4492,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <button class="tab-button" data-tab="maintenance-centre" data-permission="maintenanceCentre_visible" style="display: none;"><i class="fa-solid fa-screwdriver-wrench tb-ico"></i><span class="tb-txt">Maintenance Centre</span></button>
         <button class="tab-button" data-tab="incidents" data-permission="incidents_visible"><i class="fa-solid fa-triangle-exclamation tb-ico"></i><span class="tb-txt">Create Incident</span></button>
         <button class="tab-button" data-tab="it-workspace" data-permission="itWorkspace_visible" style="display: none;"><i class="fa-solid fa-briefcase tb-ico"></i><span class="tb-txt">IT Workspace</span></button>
+        <button class="tab-button" data-tab="upgrade-tracker" data-permission="upgradeTracker_visible" style="display: none;"><i class="fa-solid fa-arrow-up-right-dots tb-ico"></i><span class="tb-txt">Upgrade Tracker</span></button>
         <button class="tab-button" data-tab="device-lookup" data-permission="deviceLookup_visible" style="display: none;"><i class="fa-solid fa-magnifying-glass tb-ico"></i><span class="tb-txt">Device Lookup</span></button>
         <button class="tab-button" id="printersTabBtn" data-tab="printers-page" data-permission="printers_visible" style="display: none;"><i class="fa-solid fa-print tb-ico"></i><span class="tb-txt">Printers</span></button>
         <button class="tab-button" data-tab="logs" data-permission="logs_visible" style="display: none;"><i class="fa-solid fa-clock-rotate-left tb-ico"></i><span class="tb-txt">Activity Logs</span></button>
@@ -5136,6 +5137,7 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
           </div>
         </div>
       </div>
+      <div id="upgrade-tracker" class="tab-content"></div>
       <div id="it-workspace" class="tab-content">
         <div class="it-ws-container">
           <div class="it-ws-grid">
@@ -11654,7 +11656,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261214054223';
+var APP_VERSION='20261214054934';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12029,7 +12031,7 @@ try{var ro=new ResizeObserver(upd);['.header-container','#dbStatus','.tab-button
 setTimeout(upd,500);setTimeout(upd,2500);
 })();
 (function(){
-var G=[{id:'workspace-hub',label:'Workspace',icon:'fa-briefcase',before:'incidents',members:['incidents','it-workspace'],names:{'incidents':['Create Incident','fa-triangle-exclamation'],'it-workspace':['IT Workspace','fa-briefcase']}},
+var G=[{id:'workspace-hub',label:'Workspace',icon:'fa-briefcase',before:'incidents',members:['incidents','it-workspace','upgrade-tracker'],names:{'incidents':['Create Incident','fa-triangle-exclamation'],'it-workspace':['IT Workspace','fa-briefcase'],'upgrade-tracker':['Upgrade Tracker','fa-arrow-up-right-dots']}},
 {id:'admin-hub',label:'Admin',icon:'fa-user-shield',before:null,members:['logs','manage-users','live-users','db-usage'],names:{'logs':['Activity Logs','fa-clock-rotate-left'],'manage-users':['Manage Users','fa-users-gear'],'live-users':['Live Users','fa-signal'],'db-usage':['Database Usage','fa-database']}}];
 var bar=document.querySelector('.tab-buttons');if(!bar)return;
 function mb(t){return bar.querySelector('.tab-button[data-tab="'+t+'"]')}
@@ -12333,12 +12335,9 @@ if(sc){e.preventDefault();sc.scrollBy({top:(k==='ArrowDown'?1:-1)*70,behavior:'s
 },true)
 })();
 (function(){
-var host=document.getElementById('it-workspace');if(!host)return;
+var host=document.getElementById('upgrade-tracker');if(!host)return;
 var st=document.createElement('style');
-st.textContent='#upgBar{display:flex;gap:6px;max-width:1000px;margin:0 auto 14px;padding:4px;background:var(--secondary-bg-color);border:1px solid var(--border-color);border-radius:12px;width:max-content;max-width:100%}'
-+'#upgBar button{border:0;background:transparent;color:var(--secondary-color);padding:8px 16px;border-radius:9px;font-weight:600;cursor:pointer;font-size:.95em}'
-+'#upgBar button.on{background:var(--primary-accent-color);color:#fff}'
-+'#upgRoot{max-width:1200px;margin:0 auto}'
+st.textContent='#upgRoot{max-width:1200px;margin:0 auto;padding:4px 0}'
 +'#upgRoot .u-card{background:var(--secondary-bg-color);border:1px solid var(--border-color);border-radius:12px;padding:14px;margin-bottom:14px}'
 +'#upgRoot .u-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}'
 +'#upgRoot select,#upgRoot input[type=text]{background:var(--input-bg-color);color:var(--text-color);border:1px solid var(--input-border-color);border-radius:8px;padding:8px 10px;min-width:0}'
@@ -12358,20 +12357,14 @@ st.textContent='#upgBar{display:flex;gap:6px;max-width:1000px;margin:0 auto 14px
 +'#upgRoot .u-mut{color:var(--secondary-color);font-size:.85em}'
 +'@media(max-width:640px){#upgRoot .u-row>*{flex:1 1 100%}}';
 document.head.appendChild(st);
-var bar=document.createElement('div');bar.id='upgBar';bar.innerHTML='<button type="button" data-m="ws" class="on"><i class="fa-solid fa-briefcase"></i> Workspace</button><button type="button" data-m="upg" id="upgTabBtn"><i class="fa-solid fa-arrow-up-right-dots"></i> Upgrade Tracker</button>';
-var wsC=host.querySelector('.it-ws-container');
-host.insertBefore(bar,host.firstChild);
-var root=document.createElement('div');root.id='upgRoot';root.style.display='none';host.appendChild(root);
+var root=document.createElement('div');root.id='upgRoot';host.appendChild(root);
 function perm(k){var p=currentUser&&currentUser.permissions&&currentUser.permissions.upgradeTracker;return !!(p&&p[k])}
 function cr(){var u=currentUser&&users[currentUser.email];return u&&u.password?{username:u.email,password:u.password}:null}
 async function rpc(fn,extra){var c=cr();if(!c)throw new Error('Please log in again.');var r=await supabaseClient.rpc(fn,{payload:Object.assign({},c,extra||{})});if(r.error)throw new Error(r.error.message);return r.data}
 function esc(v){return escapeHtml(v==null?'':String(v))}
 function err(e){showNotification((e&&e.message)||'Something went wrong','error')}
-var projects=[],cur=null,data=null,mode='ws',busy=false,q='',fAct='',fSt='',fW='',unm=[];
-function refreshBar(){var b=bar.querySelector('#upgTabBtn');b.style.display=perm('visible')?'':'none';if(!perm('visible')&&mode==='upg')setMode('ws')}
-function setMode(m){mode=m;bar.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x.getAttribute('data-m')===m)});if(wsC)wsC.style.display=m==='ws'?'':'none';root.style.display=m==='upg'?'':'none';if(m==='upg')init()}
-bar.addEventListener('click',function(e){var b=e.target.closest('button');if(b)setMode(b.getAttribute('data-m'))});
-setInterval(refreshBar,1500);refreshBar();
+var projects=[],cur=null,data=null,busy=false,q='',fAct='',fSt='',fW='',unm=[],wasOn=false;
+setInterval(function(){var on=host.classList.contains('active');if(on&&!wasOn&&perm('visible'))init();wasOn=on},400);
 function kindOf(a){a=String(a||'');if(/ssd|hdd|disk/i.test(a))return 'disk';if(/ltsc|os\b|windows/i.test(a))return 'os';if(/ram|memory/i.test(a))return 'ram';return 'man'}
 function gb(m){var x=/([\d.]+)\s*GB/i.exec(String(m||''));return x?Math.round(parseFloat(x[1])):0}
 function calc(r){
