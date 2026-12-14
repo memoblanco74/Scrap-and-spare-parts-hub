@@ -4545,3 +4545,17 @@ begin
 end $m$;
 
 do $m$ declare d text; d2 text; begin d := pg_get_functiondef('public.upg_set_kind(jsonb)'::regprocedure); d2 := replace(d, '''ramos'',''pc'')', '''ramos'',''pc'',''ssdram'')'); execute d2; end $m$;
+
+alter table public.upg_projects add column if not exists last_import jsonb;
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.upg_import(jsonb)'::regprocedure);
+  d2 := replace(d, '''rows'', (select count(*) from r2)', '''dup'', coalesce((select jsonb_agg(jsonb_build_object(''n'', r2.n, ''s'', r2.s, ''why'', ''Duplicate: same device appears in another row'') order by r2.ord) from r2 where r2.aid is not null and not exists (select 1 from ok where ok.ord = r2.ord)), ''[]''::jsonb), ''rows'', (select count(*) from r2)');
+  d2 := replace(d2, 'update upg_projects set actions = v_actions, devices = v_dev, updated_at = now() where id = v_id;', 'update upg_projects set actions = v_actions, devices = v_dev, updated_at = now(), last_import = jsonb_build_object(''at'', now(), ''rows'', v_res->''rows'', ''imported'', (select count(*) from jsonb_object_keys(v_new)), ''unmatched'', v_res->''un'', ''dups'', v_res->''dup'') where id = v_id;');
+  d2 := replace(d2, '''unmatched'', v_res->''un'');', '''unmatched'', v_res->''un'', ''dups'', v_res->''dup'');');
+  execute d2;
+  d := pg_get_functiondef('public.upg_view(jsonb)'::regprocedure);
+  d2 := replace(d, '''kinds'', p.kinds,', '''kinds'', p.kinds, ''last_import'', p.last_import,');
+  execute d2;
+end $m$;
