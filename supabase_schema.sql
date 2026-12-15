@@ -4887,3 +4887,18 @@ begin
   ) e;
   return v;
 end $f$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.dl_device_history(jsonb)'::regprocedure);
+  if position('''scrapped''' in d) = 0 then
+    d2 := replace(d, '    ) x order by x.ts desc nulls last limit 300', '      union all
+      select ''scrapped'', coalesce(lg.ts, (select min(u.date) from usagehistory u where lower(trim(u.source_sn)) = sl)), ''Scrapped'', nullif(trim(concat_ws('' '', l.brand, l.laptop_model)), ''''), null, null, lg.usr, case when lg.ts is not null then ''log'' else ''use'' end, false, null
+      from laptops l left join lateral (select g.timestamp ts, g."user" usr from logs g where g.action in (''Create Laptop'', ''saveLaptop'') and position(sl in lower(g.details)) > 0 order by g.timestamp limit 1) lg on true
+      where lower(trim(l.serial_number)) = sl
+    ) x order by x.ts desc nulls last limit 300');
+    if d2 = d then raise exception 'pattern not found'; end if;
+    execute d2;
+  end if;
+end $m$;
