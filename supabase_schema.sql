@@ -4794,3 +4794,96 @@ begin
   ) e;
   return v;
 end $f$;
+
+create table if not exists public.dl_issue_log (
+  id bigserial primary key,
+  serial_lc text not null,
+  incident text not null default '',
+  item text not null,
+  ev_date date,
+  at timestamptz not null default now()
+);
+create unique index if not exists dl_issue_log_uq on public.dl_issue_log (serial_lc, incident, (lower(item)));
+create index if not exists dl_issue_log_sn on public.dl_issue_log (serial_lc);
+alter table public.dl_issue_log enable row level security;
+
+create or replace function public._dl_item_match(item text, utype text) returns boolean language sql immutable as $f$
+  select case lower(trim(coalesce(item,'')))
+    when 'hdd' then lower(coalesce(utype,'')) in ('ssd','hdd')
+    when 'housing' then lower(coalesce(utype,'')) ~ '^(frame|housing)'
+    when 'chargers' then lower(coalesce(utype,'')) ~ '^charger'
+    when 'charger socket' then lower(coalesce(utype,'')) ~ '^charger'
+    when 'power' then lower(coalesce(utype,'')) ~ '^power'
+    when 'mb' then lower(coalesce(utype,'')) ~ '^(mb|motherboard|m\.b)'
+    else lower(coalesce(utype,'')) = lower(trim(coalesce(item,'')))
+  end
+$f$;
+
+create or replace function public.dl_issue_upload(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_add int := 0; v_in int := 0;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
+    raise exception 'Permission denied';
+  end if;
+  with src as (
+    select lower(trim(r->>0)) sn, coalesce(regexp_replace(trim(r->>1), '[^0-9-]', '', 'g'), '') inc, left(trim(r->>2), 40) it,
+           min(case when coalesce(r->>3,'') ~ '^\d{4}-\d{2}-\d{2}$' then (r->>3)::date end) d
+    from jsonb_array_elements(coalesce(payload->'rows','[]'::jsonb)) r
+    where length(trim(coalesce(r->>0,''))) >= 3 and length(trim(coalesce(r->>2,''))) > 0
+    group by 1, 2, 3
+  ), ins as (
+    insert into dl_issue_log(serial_lc, incident, item, ev_date)
+    select sn, inc, it, d from src
+    on conflict (serial_lc, incident, (lower(item))) do nothing
+    returning 1
+  )
+  select (select count(*) from src), (select count(*) from ins) into v_in, v_add;
+  return jsonb_build_object('ok', true, 'received', v_in, 'added', v_add, 'ignored', v_in - v_add);
+end $f$;
+
+create or replace function public.dl_issue_info(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare r record;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canUpload') then
+    raise exception 'Permission denied';
+  end if;
+  select count(*) n, max(at) at, count(distinct serial_lc) devs into r from dl_issue_log;
+  return jsonb_build_object('rows', r.n, 'devices', r.devs, 'at', r.at);
+end $f$;
+
+create or replace function public.dl_device_history(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare sl text; v jsonb;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'visible') then
+    raise exception 'Permission denied';
+  end if;
+  sl := lower(trim(coalesce(payload->>'serial','')));
+  if length(sl) < 3 then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(to_jsonb(e) order by e.ts desc nulls last), '[]'::jsonb) into v from (
+    select * from (
+      select 'part_in'::text kind, u.date ts, u.type, nullif(trim(concat_ws(' ', u.brand, u.model)), '') part, u.quantity::text qty, nullif(u.incident,'') incident, nullif(u.account,'') by_user, nullif(u.change,'') note, coalesce(u.upgrade_plan,false) flag, nullif(u.source_sn,'') ref
+      from usagehistory u where lower(trim(u.dest_sn)) = sl or lower(trim(u.asset)) = sl
+      union all
+      select 'part_out', u.date, u.type, nullif(trim(concat_ws(' ', u.brand, u.model)), ''), u.quantity::text, nullif(u.incident,''), nullif(u.account,''), nullif(u.change,''), false, nullif(u.dest_sn,'')
+      from usagehistory u where lower(trim(u.source_sn)) = sl and lower(trim(coalesce(u.dest_sn,''))) <> sl
+      union all
+      select 'maint', m.date, m.component, nullif(m.details,''), m.qty::text, nullif(m.incident,''), coalesce(nullif(m.technician,''), nullif(m.created_by,'')), nullif(m.fix_type,''), false, nullif(m.part_condition,'')
+      from mc_manual m where lower(trim(m.serial)) = sl
+      union all
+      select 'downgrade', d.timestamp, d.type, nullif(d.part_model,''), d.qty::text, null, nullif(d."user",''), nullif(d.reason,''), false, nullif(d.part_sn,'')
+      from downgrade d where lower(trim(d.device_sn)) = sl
+      union all
+      select 'vendor', v.esc_date::timestamp, 'Vendor', nullif(v.issue,''), null, null, null, null, false, null
+      from dl_vendor_esc v where v.serial_lc = sl
+      union all
+      select 'issue', l.ev_date::timestamp, l.item, null, null, nullif(l.incident,''), null, null, false, null
+      from dl_issue_log l where l.serial_lc = sl and not exists (
+        select 1 from usagehistory u
+        where (lower(trim(u.dest_sn)) = sl or lower(trim(u.asset)) = sl)
+          and public._dl_item_match(l.item, u.type)
+          and (l.incident = '' or nullif(trim(u.incident),'') = any(string_to_array(l.incident, '-')))
+      )
+    ) x order by x.ts desc nulls last limit 300
+  ) e;
+  return v;
+end $f$;
