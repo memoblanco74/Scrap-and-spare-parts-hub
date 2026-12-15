@@ -4629,3 +4629,72 @@ begin
   update upg_projects set devices = v_dev, updated_at = now() where id = v_id;
   return jsonb_build_object('ok', true, 'updated', v_n);
 end $f$;
+
+create table if not exists public.sp_followups (
+  part_id bigint primary key,
+  note text not null default '',
+  by_user text not null default '',
+  at timestamptz not null default now()
+);
+alter table public.sp_followups enable row level security;
+
+create or replace function public.sp_unused_list(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_u text := payload->>'username'; v_p text := payload->>'password'; v_rows jsonb;
+begin
+  if not public._user_has_perm(v_u, v_p, 'spareParts', 'followUpAlerts') then return jsonb_build_object('ok', false, 'error', 'denied'); end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', o.id, 'type', o.type, 'brand', o.brand, 'model', o.model, 'site', o.site, 'location', o.location,
+      'qty', o.quantity, 'date', o.date, 'reserved', o.reserved_for,
+      'ref', substring(o.comment from 'Ref: (\d+)'),
+      'hours', round((extract(epoch from ((now() at time zone 'Africa/Cairo') - o.date)) / 3600)::numeric, 1),
+      'note', f.note, 'by', f.by_user, 'at', f.at) order by o.date), '[]'::jsonb)
+  into v_rows
+  from spareparts o left join sp_followups f on f.part_id = o.id
+  where o.comment like 'Transferred from SV Store (Ref: %' and o.quantity > 0 and o.quantity = o.initial_quantity
+    and coalesce(o.location,'') !~* 'smart village store'
+    and lower(coalesce(o.type,'')) !~ '(screen|keyboard|frame|touchpad|hing)';
+  return jsonb_build_object('ok', true, 'rows', v_rows);
+end $f$;
+
+create or replace function public.sp_followup_set(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_u text := payload->>'username'; v_p text := payload->>'password'; v_ids bigint[]; v_note text := left(coalesce(payload->>'note',''), 500); v_n int;
+begin
+  if not public._user_has_perm(v_u, v_p, 'spareParts', 'followUpAlerts') then return jsonb_build_object('ok', false, 'error', 'denied'); end if;
+  select array_agg(x::bigint) into v_ids from jsonb_array_elements_text(coalesce(payload->'ids','[]'::jsonb)) x;
+  if v_ids is null then return jsonb_build_object('ok', false, 'error', 'no ids'); end if;
+  if coalesce((payload->>'clear')::boolean, false) then
+    delete from sp_followups where part_id = any(v_ids);
+  else
+    insert into sp_followups(part_id, note, by_user, at)
+    select i, v_note, v_u, now() from unnest(v_ids) i where exists (select 1 from spareparts where id = i)
+    on conflict (part_id) do update set note = excluded.note, by_user = excluded.by_user, at = now();
+  end if;
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('ok', true, 'n', v_n);
+end $f$;
+
+create or replace function public.sp_unused_push() returns void language plpgsql security definer set search_path to 'public', 'extensions' as $f$
+declare v_n int; v_secret text; v_top text;
+begin
+  select count(*), string_agg(distinct type, ', ') into v_n, v_top
+  from spareparts o
+  where o.comment like 'Transferred from SV Store (Ref: %' and o.quantity > 0 and o.quantity = o.initial_quantity
+    and coalesce(o.location,'') !~* 'smart village store'
+    and lower(coalesce(o.type,'')) !~ '(screen|keyboard|frame|touchpad|hing)'
+    and o.date <= (now() at time zone 'Africa/Cairo') - interval '24 hours'
+    and not exists (select 1 from sp_followups f where f.part_id = o.id);
+  if v_n = 0 then return; end if;
+  select substring(prosrc from '''x-push-secret'', ''([^'']+)''') into v_secret from pg_proc where proname = 'notify_push_on_auto_log' and pronamespace = 'public'::regnamespace;
+  if v_secret is null then return; end if;
+  begin
+    perform net.http_post(
+      url := 'https://auurmvfaqkxaxowxoqkl.supabase.co/functions/v1/send-push',
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', v_secret),
+      body := jsonb_build_object('title', 'Unused opened cards: ' || v_n, 'body', 'Opened cards with no use for over a day (' || coalesce(left(v_top, 120), '') || '). Open the bell to follow up.', 'tag', 'sp-unused', 'perm', jsonb_build_object('section', 'spareParts', 'key', 'followUpAlerts'))
+    );
+  exception when others then null;
+  end;
+end $f$;
+
+select cron.unschedule('sp-unused-daily') where exists (select 1 from cron.job where jobname = 'sp-unused-daily');
+select cron.schedule('sp-unused-daily', '0 7 * * *', 'select public.sp_unused_push()');
