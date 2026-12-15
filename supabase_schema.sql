@@ -4902,3 +4902,50 @@ begin
     execute d2;
   end if;
 end $m$;
+
+create or replace function public.dl_device_history(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare sl text; v jsonb;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'visible') then
+    raise exception 'Permission denied';
+  end if;
+  sl := lower(trim(coalesce(payload->>'serial','')));
+  if length(sl) < 3 then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(to_jsonb(e) order by (e.kind = 'scrapped') desc, e.ts desc nulls last), '[]'::jsonb) into v from (
+    select * from (
+      select 'part_in'::text kind, u.date ts, u.type, nullif(trim(concat_ws(' ', u.brand, u.model)), '') part, u.quantity::text qty, nullif(u.incident,'') incident, nullif(u.account,'') by_user, nullif(u.change,'') note, coalesce(u.upgrade_plan,false) flag, nullif(u.source_sn,'') ref
+      from usagehistory u where lower(trim(u.dest_sn)) = sl or lower(trim(u.asset)) = sl
+      union all
+      select 'part_out', u.date, u.type, nullif(trim(concat_ws(' ', u.brand, u.model)), ''), u.quantity::text, nullif(u.incident,''), nullif(u.account,''), nullif(u.change,''), false, nullif(u.dest_sn,'')
+      from usagehistory u where lower(trim(u.source_sn)) = sl and lower(trim(coalesce(u.dest_sn,''))) <> sl
+      union all
+      select 'maint', m.date, m.component, nullif(m.details,''), m.qty::text, nullif(m.incident,''), coalesce(nullif(m.technician,''), nullif(m.created_by,'')), nullif(m.fix_type,''), false, nullif(m.part_condition,'')
+      from mc_manual m where lower(trim(m.serial)) = sl
+      union all
+      select 'downgrade', d.timestamp, d.type, nullif(d.part_model,''), d.qty::text, null, nullif(d."user",''), nullif(d.reason,''), false, nullif(d.part_sn,'')
+      from downgrade d where lower(trim(d.device_sn)) = sl
+      union all
+      select 'vendor', v.esc_date::timestamp, 'Vendor', nullif(v.issue,''), null, null, null, null, false, null
+      from dl_vendor_esc v where v.serial_lc = sl
+      union all
+      select 'issue', l.ev_date::timestamp, l.item, null, null, nullif(l.incident,''), null, null, false, null
+      from dl_issue_log l where l.serial_lc = sl and lower(l.item) <> 'scrapped' and not exists (
+        select 1 from usagehistory u
+        where (lower(trim(u.dest_sn)) = sl or lower(trim(u.asset)) = sl)
+          and public._dl_item_match(l.item, u.type)
+          and (l.incident = '' or nullif(trim(u.incident),'') = any(string_to_array(l.incident, '-')))
+      )
+      union all
+      select 'scrapped',
+             coalesce(sh.d::timestamp, lg.ts, (select min(u.date) from usagehistory u where lower(trim(u.source_sn)) = sl)),
+             'Scrapped', nullif(trim(concat_ws(' ', l.brand, l.laptop_model)), ''), null, null, lg.usr,
+             case when sh.d is not null then 'sheet' when lg.ts is not null then 'log' else 'use' end, false, null
+      from (select 1) o
+      left join laptops l on lower(trim(l.serial_number)) = sl
+      left join lateral (select max(i.ev_date) d from dl_issue_log i where i.serial_lc = sl and lower(i.item) = 'scrapped') sh on true
+      left join lateral (select g.timestamp ts, g."user" usr from logs g where g.action in ('Create Laptop', 'saveLaptop') and position(sl in lower(g.details)) > 0 order by g.timestamp limit 1) lg on true
+      where l.id is not null or exists (select 1 from dl_issue_log i where i.serial_lc = sl and lower(i.item) = 'scrapped')
+    ) x order by (x.kind = 'scrapped') desc, x.ts desc nulls last limit 300
+  ) e;
+  return v;
+end $f$;

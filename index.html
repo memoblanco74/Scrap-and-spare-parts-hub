@@ -10799,7 +10799,7 @@ rows.forEach(function(r,i){var k=K[r.kind]||['Event','fa-circle','var(--secondar
 if(w.m!==lastM){lastM=w.m;out+='<div style="font-size:.74em;letter-spacing:.06em;text-transform:uppercase;color:var(--secondary-color);font-weight:700;margin:14px 0 8px 34px;">'+escapeHtml(w.m)+'</div>'}
 var title,sub='';
 if(r.kind==='scrapped')title='Scrapped';else if(r.kind==='issue')title='Reported issue: '+(r.type||'');else if(r.kind==='vendor')title='Sent to vendor';else if(r.kind==='part_in')title=(r.type||'Part')+' installed';else if(r.kind==='part_out')title=(r.type||'Part')+' removed';else if(r.kind==='maint')title=(r.type||'Maintenance')+(r.note?' - '+r.note:'');else title=(r.type&&r.type!=='N/A'?r.type+' downgrade':'Downgrade');
-if(r.kind==='scrapped'){sub=(r.part?r.part+' - ':'')+(r.note==='log'?'Added to Data Management':r.ts?'Date taken from the first part used from it':'Date not recorded')}else if(r.kind==='issue'){sub='Warranty expired devices sheet'}else if(r.kind==='maint'){sub=r.part||''}else if(r.kind==='downgrade'){sub=r.part||''}else{sub=r.part||''}
+if(r.kind==='scrapped'){sub=(r.part?r.part+' - ':'')+(r.note==='sheet'?'From the warranty expired devices sheet':r.note==='log'?'Added to Data Management':r.ts?'Date taken from the first part used from it':'Date not recorded')}else if(r.kind==='issue'){sub='Warranty expired devices sheet'}else if(r.kind==='maint'){sub=r.part||''}else if(r.kind==='downgrade'){sub=r.part||''}else{sub=r.part||''}
 var cs='';
 if(r.qty&&String(r.qty)!=='1')cs+=chip('x'+r.qty);
 if(r.flag)cs+=chip('Upgrade plan','var(--success-color)');
@@ -11140,17 +11140,20 @@ if(!nm)throw new Error('Sheet "Laptops" was not found in this file.');
 var g=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:null,blankrows:false});
 var hi=-1,c={};
 var hn=function(v){return String(v==null?'':v).replace(/ /g,' ').replace(/\s+/g,' ').trim().toLowerCase()};
-for(var i=0;i<Math.min(g.length,10)&&hi<0;i++){var m={};g[i].forEach(function(v,j){var s=hn(v);if((s==='s/n'||s==='serial number')&&m.s==null)m.s=j;else if(s==='issue'&&m.is==null)m.is=j;else if(s==='total'&&m.t==null)m.t=j;else if(s==='incident'&&m.i==null)m.i=j;else if(s==='date'&&m.d==null)m.d=j});if(m.s!=null&&m.is!=null&&m.t!=null){hi=i;c=m;c.h=g[i]}}
+for(var i=0;i<Math.min(g.length,10)&&hi<0;i++){var m={};g[i].forEach(function(v,j){var s=hn(v);if((s==='s/n'||s==='serial number')&&m.s==null)m.s=j;else if(s==='issue'&&m.is==null)m.is=j;else if(s==='total'&&m.t==null)m.t=j;else if(s==='incident'&&m.i==null)m.i=j;else if(s==='date'&&m.d==null)m.d=j;else if(s==='fixing status')m.fx=j;else if(s==='status'&&m.t!=null&&m.st==null)m.st=j});if(m.s!=null&&m.is!=null&&m.t!=null){hi=i;c=m;c.h=g[i]}}
 if(hi<0)throw new Error('Columns "S/N", "Issue" and "Total" were not found.');
 var items=[];for(var j=c.is+2;j<c.t;j++){var nmI=String(c.h[j]==null?'':c.h[j]).replace(/ /g,' ').replace(/\s+/g,' ').trim();if(nmI)items.push([j,nmI])}
 if(!items.length)throw new Error('No item columns were found between "Issue" and "Total".');
-var rows=[],devs={},skip=0;
+var rows=[],devs={},skip=0,scr={};
 for(var r=hi+1;r<g.length;r++){var x=g[r],sn=String(x[c.s]==null?'':x[c.s]).trim();if(!sn)continue;
 var tk=c.i!=null&&x[c.i]!=null?String(x[c.i]).match(/\d{4,}/g):null;tk=tk?Array.from(new Set(tk)).sort().join('-'):'';
 var dt=c.d!=null?vDate(x[c.d]):null;var any=false;
+var fxv=c.fx!=null?hn(x[c.fx]):'',stv=c.st!=null?String(x[c.st]==null?'':x[c.st]):'';
+if(/^scrap/.test(fxv)||/dismantled|تقطيع/i.test(stv)){any=true;var sk2=sn.toLowerCase();if(!scr[sk2])scr[sk2]={sn:sn,d:dt};else if(dt&&(!scr[sk2].d||dt>scr[sk2].d))scr[sk2].d=dt;devs[sk2]=1}
 items.forEach(function(it){var v=x[it[0]];var n=typeof v==='number'?v:parseInt(String(v==null?'':v).replace(/ /g,'').trim(),10);if(n>=1){any=true;rows.push([sn,tk,it[1],dt]);devs[sn.toLowerCase()]=1}});
 if(!any)skip++}
-return{rows:rows,devices:Object.keys(devs).length,skip:skip}}
+var sc=Object.keys(scr);sc.forEach(function(k){rows.push([scr[k].sn,'','Scrapped',scr[k].d])});
+return{rows:rows,devices:Object.keys(devs).length,skip:skip,scrapped:sc.length}}
 async function uploadIssues(f){
 if(!can('canUpload'))return showNotification('Permission denied.','error');
 uploading=true;lockBtns(true);
@@ -11160,7 +11163,7 @@ setProg('Reading file...',5);await new Promise(function(r){setTimeout(r,30)});
 var wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
 var p=iParse(wb);wb=null;
 if(!p.rows.length)throw new Error('No issues found (an item column must be marked 1).');
-var ok=await Swal.fire({title:'Upload warranty expired issues?',html:'This file has <b>'+p.rows.length+'</b> issue lines on <b>'+p.devices+'</b> devices'+(p.skip?' ('+p.skip+' rows without any item marked 1 skipped)':'')+'.<br>Only the Serial, the items marked 1, the Incident and the Date are read.<br>Issues already recorded in the spare parts Use history (same serial and ticket) are not shown again; only the extra ones appear in the device timeline. Lines already saved are ignored.',icon:'question',showCancelButton:true,confirmButtonText:'Upload'});
+var ok=await Swal.fire({title:'Upload warranty expired issues?',html:'This file has <b>'+p.rows.length+'</b> issue lines on <b>'+p.devices+'</b> devices'+(p.skip?' ('+p.skip+' rows without any item marked 1 skipped)':'')+(p.scrapped?'<br><b>'+p.scrapped+'</b> devices are marked as scrapped (Fixing Status = Scraping, or Status = Dismantled).':'')+'.<br>Only the Serial, the items marked 1, the Incident and the Date are read.<br>Issues already recorded in the spare parts Use history (same serial and ticket) are not shown again; only the extra ones appear in the device timeline. Lines already saved are ignored.',icon:'question',showCancelButton:true,confirmButtonText:'Upload'});
 if(!ok.isConfirmed){prog.style.display='none';return}
 var SZ=1000,added=0,ign=0,n=Math.ceil(p.rows.length/SZ);
 for(var i=0;i<p.rows.length;i+=SZ){setProg('Uploading '+(Math.floor(i/SZ)+1)+' / '+n+'...',10+Math.round(i/p.rows.length*85));var r1=await send('dl_issue_upload',{rows:p.rows.slice(i,i+SZ),fileName:f.name});added+=r1.added;ign+=r1.ignored}
@@ -11837,7 +11840,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261215234729';
+var APP_VERSION='20261215235514';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
