@@ -10730,7 +10730,7 @@ var $=function(i){return document.getElementById(i)};
 var inp=$('dlSearchInput'),sug=$('dlSuggestions'),res=$('dlResult'),appsCard=$('dlAppsCard'),prog=$('dlProgress'),pt=$('dlProgressText'),pb=$('dlProgressBar'),upList=$('dlUploadList');
 if(!inp)return;
 var seq=0,tm=null,uploading=false,info={},autoOn=false,autoState=null;
-var DS=[{k:'main',t:'All Xceed Computers main report',i:'fa-desktop'},{k:'keys',t:'Windows 10 installed key',i:'fa-key'},{k:'disks',t:'Hard Disk serial number reports',i:'fa-hard-drive'},{k:'health',t:'Disk Health Percentage (CrystalDiskInfo)',i:'fa-heartbeat'},{k:'bitlocker',t:'BitLocker Recovery Password report',i:'fa-lock'},{k:'apps',t:'All Installed Applications',i:'fa-boxes-stacked'},{k:'warranty',t:'Warranty sheet',i:'fa-shield-alt'}];
+var DS=[{k:'main',t:'All Xceed Computers main report',i:'fa-desktop'},{k:'keys',t:'Windows 10 installed key',i:'fa-key'},{k:'disks',t:'Hard Disk serial number reports',i:'fa-hard-drive'},{k:'health',t:'Disk Health Percentage (CrystalDiskInfo)',i:'fa-heartbeat'},{k:'bitlocker',t:'BitLocker Recovery Password report',i:'fa-lock'},{k:'apps',t:'All Installed Applications',i:'fa-boxes-stacked'},{k:'warranty',t:'Warranty sheet',i:'fa-shield-alt'},{k:'vendor',t:'Vendor escalations (sheet "Vendor")',i:'fa-truck-fast'}];
 function cr(){var u=currentUser&&users[currentUser.email];return u&&u.password?{username:u.email,password:u.password}:null}
 function can(k){var p=currentUser&&currentUser.permissions&&currentUser.permissions.deviceLookup;return !!(p&&p[k])}
 function canW(){var p=currentUser&&currentUser.permissions&&currentUser.permissions.warrantySheet;return !!(p&&p.canManage)}
@@ -10738,16 +10738,17 @@ function fd(v){return v?String(v).replace('T',' ').slice(0,16):'-'}
 function dash(v){return v==null||String(v).trim()===''?'-':String(v)}
 async function rpc(fn,extra){var c=cr();if(!c)throw new Error('Please log in again.');var r=await supabaseClient.rpc(fn,{payload:Object.assign({},c,extra||{})});if(r.error)throw new Error(r.error.message);return r.data}
 function hideSug(){sug.style.display='none';sug.innerHTML=''}
-function stText(k){var d=info[k];if(!d)return 'No report uploaded yet.';if(k==='health')return d.rows+' disks with health data - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by;if(k==='warranty')return d.rows+' records - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by;var n=k==='apps'?(d.rows+' computers, '+d.apps+' apps'):(k==='disks'||k==='bitlocker')?(d.computers!=null?(d.computers+' computers, '+d.rows+(k==='disks'?' disks':' keys')):(d.rows+' rows')):(d.rows+' computers');return n+' - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by}
+function stText(k){if(k==='vendor'){var vd=info.vendor;return vd?vd.rows+' escalations on '+vd.devices+' devices - last upload '+new Date(vd.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'}):'No escalations uploaded yet.'}var d=info[k];if(!d)return 'No report uploaded yet.';if(k==='health')return d.rows+' disks with health data - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by;if(k==='warranty')return d.rows+' records - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by;var n=k==='apps'?(d.rows+' computers, '+d.apps+' apps'):(k==='disks'||k==='bitlocker')?(d.computers!=null?(d.computers+' computers, '+d.rows+(k==='disks'?' disks':' keys')):(d.rows+' rows')):(d.rows+' computers');return n+' - '+new Date(d.at).toLocaleString('en-GB',{timeZone:'Africa/Cairo'})+' by '+d.by}
 function renderUploads(){
 if(!upList)return;
 var boxEl=$('dlUploadBox');if(boxEl)boxEl.style.display=(can('canUpload')||canW()||can('canManageAuto'))?'':'none';var tabsEl=$('dlRepTabs');if(tabsEl)tabsEl.style.display=can('canManageAuto')?'flex':'none';if(!can('canManageAuto')&&autoOn){autoOn=false;setRepTab()}
-upList.innerHTML=DS.filter(function(x){return x.k==='warranty'?canW():can('canUpload')}).map(function(x){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--input-border-color);"><div style="min-width:0;flex:1 1 220px;"><div style="font-weight:600;"><i class="fa-solid '+x.i+'" style="color:var(--primary-accent-color);margin-right:6px;"></i>'+escapeHtml(x.t)+'</div><div id="dlSt_'+x.k+'" style="font-size:.82em;color:var(--secondary-color);margin-top:2px;">'+escapeHtml(stText(x.k))+'</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><label class="import-button custom-btn dl-up-btn" for="dlFile_'+x.k+'"><i class="fa-solid fa-file-arrow-up"></i> Upload</label><label class="import-button custom-btn dl-up-btn" for="dlUpd_'+x.k+'" title="Update existing data without deleting anything. Matches devices by Serial (name can change) and keeps the latest scan"><i class="fa-solid fa-arrows-rotate"></i> Update</label></div><input type="file" id="dlFile_'+x.k+'" data-ds="'+x.k+'" accept=".xlsx,.xls" style="display:none"><input type="file" id="dlUpd_'+x.k+'" data-ds="'+x.k+'" data-mode="update" accept=".xlsx,.xls" style="display:none"></div>'}).join('')+(!canW()?'':'<div style="padding:14px 0 4px;"><div style="font-weight:700;margin-bottom:8px;"><i class="fa-solid fa-clipboard-list" style="color:var(--primary-accent-color);margin-right:6px;"></i>Reports</div><button type="button" class="import-button custom-btn dl-up-btn dl-rep-btn" id="dlMissingDisksBtn" title="Disks found in the Hard Disk report whose serial is not in the Warranty sheet"><i class="fa-solid fa-file-arrow-down"></i><span>Missing disk serials<small>Not in Warranty sheet \u00b7 Excel</small></span><b class="dl-rep-badge" id="dlMissingBadge" style="visibility:hidden">0</b></button></div>');try{mdBadge()}catch(e){}
+upList.innerHTML=DS.filter(function(x){return x.k==='warranty'?canW():can('canUpload')}).map(function(x){return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--input-border-color);"><div style="min-width:0;flex:1 1 220px;"><div style="font-weight:600;"><i class="fa-solid '+x.i+'" style="color:var(--primary-accent-color);margin-right:6px;"></i>'+escapeHtml(x.t)+'</div><div id="dlSt_'+x.k+'" style="font-size:.82em;color:var(--secondary-color);margin-top:2px;">'+escapeHtml(stText(x.k))+'</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><label class="import-button custom-btn dl-up-btn" for="dlFile_'+x.k+'"><i class="fa-solid fa-file-arrow-up"></i> Upload</label>'+(x.k==='vendor'?'':'<label class="import-button custom-btn dl-up-btn" for="dlUpd_'+x.k+'" title="Update existing data without deleting anything. Matches devices by Serial (name can change) and keeps the latest scan"><i class="fa-solid fa-arrows-rotate"></i> Update</label>')+'</div><input type="file" id="dlFile_'+x.k+'" data-ds="'+x.k+'" accept=".xlsx,.xls" style="display:none"><input type="file" id="dlUpd_'+x.k+'" data-ds="'+x.k+'" data-mode="update" accept=".xlsx,.xls" style="display:none"></div>'}).join('')+(!canW()?'':'<div style="padding:14px 0 4px;"><div style="font-weight:700;margin-bottom:8px;"><i class="fa-solid fa-clipboard-list" style="color:var(--primary-accent-color);margin-right:6px;"></i>Reports</div><button type="button" class="import-button custom-btn dl-up-btn dl-rep-btn" id="dlMissingDisksBtn" title="Disks found in the Hard Disk report whose serial is not in the Warranty sheet"><i class="fa-solid fa-file-arrow-down"></i><span>Missing disk serials<small>Not in Warranty sheet \u00b7 Excel</small></span><b class="dl-rep-badge" id="dlMissingBadge" style="visibility:hidden">0</b></button></div>');try{mdBadge()}catch(e){}
 }
 async function loadInfo(){
 if(!can('visible'))return;
 info={};renderUploads();
 try{if(can('canUpload'))info=(await rpc('dl_info'))||{}}catch(e){}
+try{if(can('canUpload')){var vi=await rpc('dl_vendor_info');if(vi)info.vendor=vi}}catch(e3){}
 try{if(canW()){var wi=await rpc('warranty_info');if(wi)info.warranty=wi}}catch(e2){}
 renderUploads();if(canW())mdRefresh()
 }
@@ -10772,8 +10773,8 @@ var wr=$('warrantyResult');if(wr){wr.classList.remove('ws-fade');void wr.offsetW
 var wi=$('warrantySerialInput');if(wi){wi.value=b.dataset.sn;checkWarrantyStatus()}});
 function warrantyOnly(serial){
 setWarrantySwitch(null);
-res.innerHTML='';appsCard.style.display='none';
-var wi=$('warrantySerialInput'),wc=$('warrantyCard');
+res.innerHTML='<div id="dlHist"></div>';appsCard.style.display='none';
+var wi=$('warrantySerialInput'),wc=$('warrantyCard');loadHist(serial,++histSeq,true);
 if(!wi)return;wi.value=serial;if(wc)wc.style.display='';
 checkWarrantyStatus()}
 async function search(q){
@@ -10790,13 +10791,13 @@ function filterable(id,rows){return '<input type="text" id="'+id+'" placeholder=
 var histSeq=0;
 function histWhen(ts){if(!ts)return{d:'No date',t:'',m:'No date'};var p=String(ts).split('T'),dd=p[0].split('-'),mo=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];var tm=(p[1]||'').slice(0,5);if(tm==='00:00')tm='';return{d:(+dd[2])+' '+mo[+dd[1]-1]+' '+dd[0],t:tm,m:mo[+dd[1]-1]+' '+dd[0]}}
 function histHtml(rows){
-var K={part_in:['Installed','fa-plus','var(--success-color)'],part_out:['Removed','fa-minus','#f59e0b'],maint:['Maintenance','fa-wrench','var(--primary-accent-color)'],downgrade:['Downgrade','fa-arrow-down','#a855f7']};
+var K={vendor:['Vendor','fa-truck-fast','#ef4444'],part_in:['Installed','fa-plus','var(--success-color)'],part_out:['Removed','fa-minus','#f59e0b'],maint:['Maintenance','fa-wrench','var(--primary-accent-color)'],downgrade:['Downgrade','fa-arrow-down','#a855f7']};
 var chip=function(tx,c){return '<span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:.74em;font-weight:600;background:var(--input-bg-color);border:1px solid '+(c||'var(--input-border-color)')+';'+(c?'color:'+c+';':'color:var(--secondary-color);')+'">'+escapeHtml(tx)+'</span>'};
 var lastM='',out='';
 rows.forEach(function(r,i){var k=K[r.kind]||['Event','fa-circle','var(--secondary-color)'],w=histWhen(r.ts);
 if(w.m!==lastM){lastM=w.m;out+='<div style="font-size:.74em;letter-spacing:.06em;text-transform:uppercase;color:var(--secondary-color);font-weight:700;margin:14px 0 8px 34px;">'+escapeHtml(w.m)+'</div>'}
 var title,sub='';
-if(r.kind==='part_in')title=(r.type||'Part')+' installed';else if(r.kind==='part_out')title=(r.type||'Part')+' removed';else if(r.kind==='maint')title=(r.type||'Maintenance')+(r.note?' - '+r.note:'');else title=(r.type&&r.type!=='N/A'?r.type+' downgrade':'Downgrade');
+if(r.kind==='vendor')title='Sent to vendor';else if(r.kind==='part_in')title=(r.type||'Part')+' installed';else if(r.kind==='part_out')title=(r.type||'Part')+' removed';else if(r.kind==='maint')title=(r.type||'Maintenance')+(r.note?' - '+r.note:'');else title=(r.type&&r.type!=='N/A'?r.type+' downgrade':'Downgrade');
 if(r.kind==='maint'){sub=r.part||''}else if(r.kind==='downgrade'){sub=r.part||''}else{sub=r.part||''}
 var cs='';
 if(r.qty&&String(r.qty)!=='1')cs+=chip('x'+r.qty);
@@ -10809,16 +10810,16 @@ if(r.kind==='downgrade'&&r.note)cs+=chip(r.note);
 if(r.kind==='maint'&&r.ref)cs+=chip(r.ref);
 out+='<div class="dlHistRow" data-i="'+i+'" style="position:relative;padding:0 0 14px 34px;'+(i>=8?'display:none;':'')+'"><span style="position:absolute;left:0;top:2px;width:24px;height:24px;border-radius:50%;background:var(--secondary-bg-color);border:2px solid '+k[2]+';color:'+k[2]+';display:flex;align-items:center;justify-content:center;font-size:.62em;"><i class="fa-solid '+k[1]+'"></i></span><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;"><b style="word-break:break-word;">'+escapeHtml(title)+'</b><small style="color:var(--secondary-color);white-space:nowrap;">'+escapeHtml(w.d)+(w.t?' · '+escapeHtml(w.t):'')+'</small></div>'+(sub?'<div style="font-size:.88em;color:var(--secondary-color);margin-top:2px;word-break:break-word;">'+escapeHtml(sub)+'</div>':'')+(cs?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">'+cs+'</div>':'')+'</div>'});
 return '<div style="position:relative;"><div style="position:absolute;left:11px;top:6px;bottom:8px;width:2px;background:var(--border-color);"></div>'+out+'</div>'+(rows.length>8?'<button type="button" id="dlHistMore" class="custom-btn" style="margin-top:4px;">Show all '+rows.length+' events</button>':'')}
-async function loadHist(serial,tok){
+async function loadHist(serial,tok,quiet){
 var box=$('dlHist');if(!box)return;
 var hd='<h4 style="margin:18px 0 8px;"><i class="fa-solid fa-clock-rotate-left" style="color:var(--primary-accent-color);"></i> Maintenance history</h4>';
 if(!serial||String(serial).trim().length<3){box.innerHTML=hd+'<div style="color:var(--secondary-color);">-</div>';return}
-box.innerHTML=hd+'<div style="color:var(--secondary-color);font-size:.9em;"><i class="fas fa-circle-notch fa-spin"></i> Loading...</div>';
+if(!quiet)box.innerHTML=hd+'<div style="color:var(--secondary-color);font-size:.9em;"><i class="fas fa-circle-notch fa-spin"></i> Loading...</div>';
 try{var rows=await rpc('dl_device_history',{serial:serial});if(tok!==histSeq)return;box=$('dlHist');if(!box)return;
-if(!rows||!rows.length){box.innerHTML=hd+'<div style="color:var(--secondary-color);">No maintenance history for this serial.</div>';return}
+if(!rows||!rows.length){box.innerHTML=quiet?'':hd+'<div style="color:var(--secondary-color);">No maintenance history for this serial.</div>';return}
 box.innerHTML=hd+'<div style="background:var(--secondary-bg-color);border:1px solid var(--border-color);border-radius:12px;padding:6px 16px 12px;">'+histHtml(rows)+'</div>';
 var mb=$('dlHistMore');if(mb)mb.addEventListener('click',function(){document.querySelectorAll('.dlHistRow').forEach(function(x){x.style.display=''});mb.remove()})
-}catch(e){if(tok!==histSeq)return;box=$('dlHist');if(box)box.innerHTML=hd+'<div style="color:var(--danger-color,#e5484d);">'+escapeHtml(e.message)+'</div>'}}
+}catch(e){if(tok!==histSeq||quiet)return;box=$('dlHist');if(box)box.innerHTML=hd+'<div style="color:var(--danger-color,#e5484d);">'+escapeHtml(e.message)+'</div>'}}
 async function show(name){
 var my2=++histSeq;
 hideSug();
@@ -11101,7 +11102,39 @@ Swal.fire({title:'Disk health import',icon:tot.unmatched?'warning':'success',htm
 }catch(e){showNotification(e.message||'Upload failed','error');setProg('Failed: '+(e.message||'error')+(upd?' (some rows may already be updated - run Update again to complete)':''),0)}
 finally{uploading=false;document.querySelectorAll('.dl-up-btn').forEach(function(b){b.style.opacity='';b.style.pointerEvents=''});document.querySelectorAll('#dlUploadList input[type=file]').forEach(function(i){i.value=''})}
 }
+function vDate(v){if(v==null||v==='')return null;if(typeof v==='number'){if(v<20000||v>80000)return null;return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10)}if(v instanceof Date){if(isNaN(v))return null;return new Date(Date.UTC(v.getFullYear(),v.getMonth(),v.getDate())).toISOString().slice(0,10)}var s=String(v).trim(),m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);if(m)return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);if(m)return m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2);return null}
+function vParse(wb){
+var nm=wb.SheetNames.filter(function(n){return String(n).trim().toLowerCase()==='vendor'})[0]||(wb.SheetNames.length===1?wb.SheetNames[0]:null);
+if(!nm)throw new Error('Sheet "Vendor" was not found in this file.');
+var g=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:null,blankrows:false});
+var hi=-1,ci={};
+for(var i=0;i<Math.min(g.length,10)&&hi<0;i++){var m={};g[i].forEach(function(c,j){var s=String(c==null?'':c).trim().toLowerCase();if(s==='serial number'||s==='serial')m.s=j;else if(s==='issue')m.i=j;else if(s==='date of escalation')m.d=j});if(m.s!=null&&m.d!=null){hi=i;ci=m}}
+if(hi<0)throw new Error('Columns "Serial Number" and "Date Of escalation" were not found.');
+var rows=[],skip=0;
+for(var r=hi+1;r<g.length;r++){var x=g[r],sn=String(x[ci.s]==null?'':x[ci.s]).trim();if(!sn)continue;var dt=vDate(x[ci.d]);if(!dt){skip++;continue}rows.push([sn,ci.i!=null&&x[ci.i]!=null?String(x[ci.i]).trim():'',dt])}
+return{rows:rows,skip:skip}}
+async function uploadVendor(f){
+if(!can('canUpload'))return showNotification('Permission denied.','error');
+uploading=true;lockBtns(true);
+try{
+setProg('Loading Excel library...',2);await window.__lib('xlsx');
+setProg('Reading file...',5);await new Promise(function(r){setTimeout(r,30)});
+var wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+var p=vParse(wb);wb=null;
+if(!p.rows.length)throw new Error('No valid rows found (Serial Number and Date Of escalation are required).');
+var ok=await Swal.fire({title:'Upload vendor escalations?',html:'This file has <b>'+p.rows.length+'</b> escalations'+(p.skip?' ('+p.skip+' without a valid date skipped)':'')+'.<br>Only Serial Number, Issue and Date Of escalation are read. Escalations already saved are ignored and only new ones are added.',icon:'question',showCancelButton:true,confirmButtonText:'Upload'});
+if(!ok.isConfirmed){prog.style.display='none';return}
+var SZ=1000,added=0,ign=0,n=Math.ceil(p.rows.length/SZ);
+for(var i=0;i<p.rows.length;i+=SZ){setProg('Uploading '+(Math.floor(i/SZ)+1)+' / '+n+'...',10+Math.round(i/p.rows.length*85));var r1=await send('dl_vendor_upload',{rows:p.rows.slice(i,i+SZ),fileName:f.name});added+=r1.added;ign+=r1.ignored}
+setProg('Done',100);
+try{logActivity('Upload Device Data','Vendor escalations ('+f.name+') - '+added+' added, '+ign+' already saved')}catch(e){}
+showNotification('Vendor escalations: '+added+' new added, '+ign+' already saved.','success');
+loadInfo();setTimeout(function(){prog.style.display='none'},1500)
+}catch(e){showNotification(e.message||'Upload failed','error');setProg('Failed: '+(e.message||'error')+' (run the upload again to complete)',0)}
+finally{uploading=false;lockBtns(false);document.querySelectorAll('#dlUploadList input[type=file]').forEach(function(i){i.value=''})}
+}
 async function upload(k,f,upd){
+if(k==='vendor')return uploadVendor(f);
 if(k==='warranty')return uploadWarranty(f,upd);
 if(k==='health')return uploadHealth(f,upd);
 var def=DS.filter(function(x){return x.k===k})[0];
@@ -11765,7 +11798,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261215072130';
+var APP_VERSION='20261215101729';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
