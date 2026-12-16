@@ -9681,8 +9681,9 @@ window.resetITWorkspace=function(){
 
 let wsSets=[];
 function wsCreds(){const u=users[currentUser.email];return {username:currentUser.email,password:u&&u.password}}
+function wsAllowed(){return !!(currentUser&&currentUser.permissions&&currentUser.permissions.itWorkspace&&currentUser.permissions.itWorkspace.visible)}
 async function wsLoad(){
-    if(!currentUser)return [];
+    if(!currentUser||!wsAllowed())return [];
     try{
         const {data,error}=await supabaseClient.rpc('get_it_ws',{payload:wsCreds()});
         if(error)throw new Error(error.message);
@@ -9697,7 +9698,7 @@ async function wsPersist(sets){
 }
 function wsEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 window.renderWsSets=async function(){
-    const box=document.getElementById('wsSavedList');if(!box)return;
+    const box=document.getElementById('wsSavedList');if(!box||!wsAllowed())return;
     await wsLoad();
     if(!wsSets.length){box.innerHTML='<p class="prompt-message" style="margin:0;">No saved lists yet.</p>';return}
     box.innerHTML=wsSets.slice().sort((a,b)=>(b.ts||0)-(a.ts||0)).map(s=>{
@@ -11840,7 +11841,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261215235514';
+var APP_VERSION='202612160837';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
