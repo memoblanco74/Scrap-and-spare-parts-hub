@@ -11868,7 +11868,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='202612161211';
+var APP_VERSION='202612161216';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12582,7 +12582,7 @@ function cr(){var u=currentUser&&users[currentUser.email];return u&&u.password?{
 async function rpc(fn,extra){var c=cr();if(!c)throw new Error('Please log in again.');var r=await supabaseClient.rpc(fn,{payload:Object.assign({},c,extra||{})});if(r.error)throw new Error(r.error.message);return r.data}
 function esc(v){return escapeHtml(v==null?'':String(v))}
 function err(e){showNotification((e&&e.message)||'Something went wrong','error')}
-var OPTS=['HDD','SSD','RAM 2GB','RAM 4GB','RAM 8GB','RAM 16GB','RAM 32GB','Battery','Charger','Screen','Keyboard','Fan','Windows LTSC'];
+var OPTS={r:['HDD','RAM 4GB','RAM 8GB'],a:['SSD','RAM 4GB','RAM 8GB']};
 var STN=['Pending','Done','No show'],STC=['s-pend','s-done','s-ns'];
 var projects=[],cur=null,data=null,busy=false,q='',fAct='',fSt='',fW='',kf='',lastF=[],pOpen=true,wasOn=false,pop=null;
 setInterval(function(){var on=host.classList.contains('active');if(on&&!wasOn&&perm('visible'))init();wasOn=on},400);
@@ -12673,12 +12673,9 @@ function openPop(btn){
 closePop();var aid=btn.getAttribute('data-aid'),k=btn.getAttribute('data-ms'),r=rowOf(aid);if(!r)return;
 var sel=lst(r.man&&r.man[k]).slice();
 var d=document.createElement('div');d.className='ut-pop';
-function paint(){var all=OPTS.concat(sel.filter(function(v){return OPTS.indexOf(v)<0}));
-d.innerHTML='<h4>'+(k==='r'?'Removed from this device':'Installed in this device')+'</h4>'+all.map(function(o,i){return '<label><input type="checkbox" data-o="'+i+'"'+(sel.indexOf(o)>=0?' checked':'')+'>'+esc(o)+'</label>'}).join('')+'<div class="ut-add"><input type="text" placeholder="Other..." maxlength="40"><button class="ut-b" data-padd>Add</button></div><div class="ut-pa"><button class="ut-b p" data-psave>Save</button><button class="ut-b" data-pclr>Clear</button><button class="ut-b" data-pcan>Cancel</button></div>';
+function paint(){var all=OPTS[k].concat(sel.filter(function(v){return OPTS[k].indexOf(v)<0}));
+d.innerHTML='<h4>'+(k==='r'?'Removed from this device':'Installed in this device')+'</h4>'+all.map(function(o,i){return '<label><input type="checkbox" data-o="'+i+'"'+(sel.indexOf(o)>=0?' checked':'')+'>'+esc(o)+'</label>'}).join('')+'<div class="ut-pa" style="margin-top:10px"><button class="ut-b p" data-psave>Save</button><button class="ut-b" data-pclr>Clear</button><button class="ut-b" data-pcan>Cancel</button></div>';
 d.querySelectorAll('input[data-o]').forEach(function(c){c.onchange=function(){var v=all[parseInt(c.getAttribute('data-o'))];var ix=sel.indexOf(v);if(c.checked&&ix<0)sel.push(v);if(!c.checked&&ix>=0)sel.splice(ix,1)}});
-var inp=d.querySelector('.ut-add input');
-function add(){var v=String(inp.value||'').trim();if(!v)return;if(sel.indexOf(v)<0)sel.push(v);paint()}
-d.querySelector('[data-padd]').onclick=add;inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();add()}if(e.key==='Escape')closePop()};
 d.querySelector('[data-pcan]').onclick=closePop;
 d.querySelector('[data-pclr]').onclick=function(){sel=[];commit()};
 d.querySelector('[data-psave]').onclick=commit}
