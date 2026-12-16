@@ -11868,7 +11868,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='202612161216';
+var APP_VERSION='202612161222';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12266,7 +12266,7 @@ G.forEach(function(g){
 function pill(nb){var p=nb.querySelector('.tab-pill'),a=nb.querySelector('.nested-tab-button.active');if(!p)return;if(!a||!a.offsetWidth){p.classList.remove('on');return}p.classList.add('noanim');p.style.height=a.offsetHeight+'px';p.style.width=a.offsetWidth+'px';p.style.transform='translate('+a.offsetLeft+'px,'+a.offsetTop+'px)';p.classList.add('on');requestAnimationFrame(function(){p.classList.remove('noanim')})}
 function vis(){G.forEach(function(g){
   var any=false;
-  g.members.forEach(function(t){var m=mb(t),ok=!!m&&m.style.display!=='none';if(ok)any=true;g.bars.forEach(function(nb){var x=nb.querySelector('[data-go="'+t+'"]');if(x)x.style.display=ok?'':'none'})});
+  g.members.forEach(function(t){var m=mb(t),ok=!!m&&m.style.display!=='none';if(ok)any=true;g.bars.forEach(function(nb){var x=nb.querySelector('[data-go="'+t+'"]');if(x){if(ok)x.style.removeProperty('display');else x.style.setProperty('display','none','important')}})});
   if(any)g.btn.style.removeProperty('display');else g.btn.style.setProperty('display','none','important');
   g.bars.forEach(pill)})}
 function sync(id){
