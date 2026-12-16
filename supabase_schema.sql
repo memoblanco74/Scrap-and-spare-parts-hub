@@ -4949,3 +4949,18 @@ begin
   ) e;
   return v;
 end $f$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.dl_search(jsonb)'::regprocedure);
+  d2 := replace(d,
+    $a$where (c.name_lc like '%' || q || '%' or c.serial_lc like '%' || q || '%')$a$,
+    $b$where (c.name_lc like '%' || q || '%' or (c.serial_lc like '%' || q || '%' and not exists (select 1 from dl_main xm join dl_batches xb on xb.id = xm.batch_id and xb.active where xm.name_lc = c.name_lc and public._dl_good_serial(xm.serial) and public._dl_good_serial(c.serial) and lower(trim(xm.serial)) <> lower(trim(c.serial)))))$b$);
+  if d2 <> d then execute d2; end if;
+  d := pg_get_functiondef('public.dl_device(jsonb)'::regprocedure);
+  d2 := replace(d,
+    $a$where ic2.name_lc = nl limit 1;$a$,
+    $b$where ic2.name_lc = nl and not coalesce(v_inmain and public._dl_good_serial(m.serial) and public._dl_good_serial(ic2.serial) and lower(trim(m.serial)) <> lower(trim(ic2.serial)), false) limit 1;$b$);
+  if d2 <> d then execute d2; end if;
+end $m$;
