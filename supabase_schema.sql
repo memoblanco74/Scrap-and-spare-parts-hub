@@ -4964,3 +4964,27 @@ begin
     $b$where ic2.name_lc = nl and not coalesce(v_inmain and public._dl_good_serial(m.serial) and public._dl_good_serial(ic2.serial) and lower(trim(m.serial)) <> lower(trim(ic2.serial)), false) limit 1;$b$);
   if d2 <> d then execute d2; end if;
 end $m$;
+
+create or replace function public._dl_model_of(p_serial text) returns text language sql stable security definer set search_path to 'public' as $q$
+  select coalesce(
+    (select case when coalesce(trim(a.model),'') = '' then nullif(trim(coalesce(a.brand,'')),'')
+                 when coalesce(trim(a.brand),'') <> '' and lower(trim(a.model)) not like lower(trim(a.brand)) || '%' then trim(a.brand) || ' ' || trim(a.model)
+                 else trim(a.model) end
+     from assets a where lower(trim(a.serial_number)) = lower(trim(p_serial)) and (coalesce(trim(a.model),'') <> '' or coalesce(trim(a.brand),'') <> '') limit 1),
+    (select case when coalesce(trim(l.laptop_model),'') = '' then nullif(trim(coalesce(l.brand,'')),'')
+                 when coalesce(trim(l.brand),'') <> '' and lower(trim(l.laptop_model)) not like lower(trim(l.brand)) || '%' then trim(l.brand) || ' ' || trim(l.laptop_model)
+                 else trim(l.laptop_model) end
+     from laptops l where lower(trim(l.serial_number)) = lower(trim(p_serial)) and (coalesce(trim(l.laptop_model),'') <> '' or coalesce(trim(l.brand),'') <> '') limit 1),
+    (select nullif(trim(w.asset_description),'') from data w where lower(trim(w.serial_number)) = lower(trim(p_serial)) limit 1)
+  )
+$q$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.dl_device(jsonb)'::regprocedure);
+  d2 := replace(d,
+    $a$'serial', coalesce(m.serial, v_bs, case when v_hask then k.serial end), 'ou', m.ou,$a$,
+    $b$'serial', coalesce(m.serial, v_bs, case when v_hask then k.serial end), 'model', public._dl_model_of(coalesce(m.serial, v_bs, case when v_hask then k.serial end)), 'ou', m.ou,$b$);
+  if d2 <> d then execute d2; end if;
+end $m$;
