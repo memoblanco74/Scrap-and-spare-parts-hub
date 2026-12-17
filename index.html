@@ -8648,10 +8648,10 @@ function renderSparePartsCards(p) {
 
     p.forEach(x => {
         const k = x.category === 'Used (Downgrade)' ? `DG_${x.type}_${String(x.brand||'').toUpperCase()}_${x.model}_${x.site}_${x.location}_${x.comment}_${x.reservedFor}` : `${x.type}_${x.brand}_${x.model}_${x.category}_${x.site}_${x.location}_${x.incident}_${x.date}_${x.comment}_${x.reservedFor}`;
-        if (!gp[k]) gp[k] = { ...x, quantity: 0, initial_quantity: 0, ids: [], comments: x.comment ? [x.comment] : [] };
+        if (!gp[k]) gp[k] = { ...x, quantity: 0, initial_quantity: 0, ids: [], stk: [], comments: x.comment ? [x.comment] : [] };
         gp[k].quantity += Number(x.quantity);
         gp[k].initial_quantity += Number(x.initial_quantity || x.quantity);
-        gp[k].ids.push(x.id);if(x.use_locked){gp[k].locked=true;gp[k].lockedBy=x.locked_by||''}
+        gp[k].ids.push(x.id);gp[k].stk.push({id:x.id,q:Number(x.quantity)||0,d:(function(){var dd=parseCustomDate(x.date);return dd&&!isNaN(dd)?dd.getTime():Infinity})()});if(x.use_locked){gp[k].locked=true;gp[k].lockedBy=x.locked_by||''}
         if (x.comment && !gp[k].comments.includes(x.comment)) gp[k].comments.push(x.comment);
     });
 
@@ -8695,6 +8695,7 @@ function renderSparePartsCards(p) {
 
     sortedGroups.forEach(x => {
         const did = x.ids[0];
+        const sid = (x.stk||[]).filter(s => s.q > 0).sort((a, b) => a.d - b.d || a.id - b.id).map(s => s.id)[0] || did;
         const isPinned = pinnedIds.includes(did);
         const cc = x.comments.join(' | ');
         let dh = '';
@@ -8721,8 +8722,8 @@ function renderSparePartsCards(p) {
             if (_ops.length) { const _un = _ops.filter(o => Number(o.quantity) > 0 && Number(o.quantity) === Number(o.initial_quantity || o.quantity)).length; bh += '<button class="custom-btn sv-opened-btn" style="background-color:#e67e22; color:white;" data-ids="' + x.ids.join(',') + '"><i class="fa-solid fa-box-open"></i> Opened (' + _un + '/' + _ops.length + ')</button>'; }
         }
         bh += '<button class="custom-btn pin-part-btn ' + (isPinned ? 'pinned' : '') + '" data-id="' + did + '"><i class="fa-solid fa-thumbtack"></i> ' + (isPinned ? 'Unpin' : 'Pin') + '</button>';
-        if (pm.canUse && (!x.locked || pm.canUseLocked)) bh += '<button class="custom-btn use-part-btn" style="background-color: var(--success-color); color: white;" data-id="' + did + '"><i class="fa-solid fa-wrench"></i> Use</button>';
-        if (pm.canDeduct && !isHid && !isDg && (!x.locked || pm.canUseLocked)) bh += '<button class="custom-btn deduct-part-btn" style="background-color: var(--warning-color); color: #111;" data-id="' + did + '"><i class="fa-solid fa-minus-circle"></i> Deduct</button>';
+        if (pm.canUse && (!x.locked || pm.canUseLocked)) bh += '<button class="custom-btn use-part-btn" style="background-color: var(--success-color); color: white;" data-id="' + sid + '"><i class="fa-solid fa-wrench"></i> Use</button>';
+        if (pm.canDeduct && !isHid && !isDg && (!x.locked || pm.canUseLocked)) bh += '<button class="custom-btn deduct-part-btn" style="background-color: var(--warning-color); color: #111;" data-id="' + sid + '"><i class="fa-solid fa-minus-circle"></i> Deduct</button>';
         if (pm.canRollback && /Transferred from SV Store \(Ref: \d+\)/.test(cc)) bh += '<button class="custom-btn rollback-transfer-btn" style="background-color:#8e44ad; color:white;" data-id="' + did + '"><i class="fa-solid fa-rotate-left"></i> Rollback</button>';
         bh += '<button class="custom-btn report-usage-btn" style="background-color: var(--secondary-color); color: white;" data-id="' + did + '"><i class="fa-solid fa-file-export"></i> Report</button>';
         if (pm.canAdd) bh += '<button class="custom-btn edit-spare-part-btn" data-id="' + did + '"><i class="fa-solid fa-pen"></i> Edit</button>';
@@ -11906,7 +11907,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261217030907';
+var APP_VERSION='20261217094352';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
