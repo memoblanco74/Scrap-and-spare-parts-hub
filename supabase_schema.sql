@@ -64,3 +64,35 @@ begin
   ) x;
   return jsonb_build_object('total', tot, 'checked', chk, 'rows', v);
 end $f$;
+
+
+-- Bell: sync clear/seen state across devices
+alter table public.ar_seen add column if not exists clr_id bigint not null default 0, add column if not exists clr_cards bigint[] not null default '{}', add column if not exists seen_cards bigint[] not null default '{}';
+
+create or replace function public._bell_ok(u text, p text) returns boolean language sql security definer set search_path to 'public' as $$
+  select public._user_has_perm(u, p, 'deviceLookup', 'canViewAutoReports') or public._user_has_perm(u, p, 'spareParts', 'followUpAlerts')
+$$;
+
+create or replace function public.bell_state_get(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare r record;
+begin
+  if not public._bell_ok(payload->>'username', payload->>'password') then return jsonb_build_object('ok', false, 'error', 'denied'); end if;
+  select * into r from ar_seen where username = payload->>'username';
+  return jsonb_build_object('ok', true, 'clr_id', coalesce(r.clr_id,0), 'clr_cards', to_jsonb(coalesce(r.clr_cards,'{}'::bigint[])), 'seen_cards', to_jsonb(coalesce(r.seen_cards,'{}'::bigint[])));
+end $f$;
+
+create or replace function public.bell_state_set(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare u text := payload->>'username'; v_clr bigint := coalesce((payload->>'clr_id')::bigint, 0);
+  a_clr bigint[] := coalesce(array(select jsonb_array_elements_text(coalesce(payload->'add_clr','[]'::jsonb))::bigint), '{}');
+  a_seen bigint[] := coalesce(array(select jsonb_array_elements_text(coalesce(payload->'add_seen','[]'::jsonb))::bigint), '{}');
+begin
+  if not public._bell_ok(u, payload->>'password') then raise exception 'Permission denied'; end if;
+  insert into ar_seen(username, last_id, updated_at) values (u, 0, now()) on conflict (username) do nothing;
+  update ar_seen set
+    clr_id = greatest(clr_id, v_clr),
+    clr_cards = coalesce((select array_agg(x order by x desc) from (select distinct x from unnest(clr_cards || a_clr) x order by x desc limit 3000) q), '{}'),
+    seen_cards = coalesce((select array_agg(x order by x desc) from (select distinct x from unnest(seen_cards || a_seen) x order by x desc limit 3000) q), '{}'),
+    updated_at = now()
+  where username = u;
+  return jsonb_build_object('ok', true);
+end $f$;
