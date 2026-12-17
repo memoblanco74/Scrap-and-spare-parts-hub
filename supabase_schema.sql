@@ -96,3 +96,39 @@ begin
   where username = u;
   return jsonb_build_object('ok', true);
 end $f$;
+
+
+-- Naming Check v2: device type (Laptop/CPU) from warranty report, ignore admin users
+create or replace function public.dl_naming_check(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v jsonb; tot int; chk int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewNaming') then
+    raise exception 'Permission denied';
+  end if;
+  select count(*) into tot from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active;
+  create temporary table if not exists _nm_ty (sl text primary key, item text) on commit drop;
+  truncate _nm_ty;
+  insert into _nm_ty
+    select lower(trim(s)), min(w.item) from data w, unnest(string_to_array(w.serial_number,'/')) s
+    where w.item in ('Laptop','CPU') and trim(s) <> '' group by 1 having count(distinct w.item) = 1;
+  insert into _nm_ty
+    select lower(trim(l.serial_number)), 'Laptop' from laptops l
+    where coalesce(trim(l.serial_number),'') <> '' on conflict (sl) do nothing;
+  select count(*) into chk from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active
+    where dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'admin|xceed';
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.name), '[]'::jsonb) into v from (
+    select q.name, q.usr, q.display_name, q.serial, q.ou, q.scan_date, q.dtype,
+      case q.dtype when 'Laptop' then 'L' when 'CPU' then 'D' else upper(split_part(q.name,'-',1)) end || '-' || upper(trim(q.usr)) || '-' || split_part(q.name,'-',3) as expected,
+      case when q.user_bad and q.type_bad then 'User + Type' when q.user_bad then 'User' else 'Type' end as issue
+    from (
+      select dm.name, dm.usr, dm.display_name, dm.serial, dm.ou, dm.scan_date, t.item as dtype,
+        upper(split_part(dm.name,'-',2)) <> upper(trim(dm.usr)) as user_bad,
+        (t.item = 'Laptop' and upper(split_part(dm.name,'-',1)) <> 'L') or (t.item = 'CPU' and upper(split_part(dm.name,'-',1)) <> 'D') as type_bad
+      from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active
+      left join _nm_ty t on t.sl = dm.serial_lc
+      where dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'admin|xceed'
+    ) q
+    where q.user_bad or q.type_bad
+  ) x;
+  return jsonb_build_object('total', tot, 'checked', chk, 'rows', v);
+end $f$;
