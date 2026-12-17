@@ -10903,7 +10903,7 @@ var h='<div style="display:flex;justify-content:space-between;align-items:center
 h+=nm;
 var sec=function(ic,title,inner,first){return '<div style="margin-top:'+(first?'12':'18')+'px;"><div style="display:flex;align-items:center;gap:7px;font-size:.74em;letter-spacing:.06em;text-transform:uppercase;color:var(--secondary-color);font-weight:700;padding-bottom:6px;margin-bottom:10px;border-bottom:1px solid var(--border-color);"><i class="fa-solid '+ic+'" style="color:var(--primary-accent-color);"></i>'+title+'</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:12px 16px;">'+inner+'</div></div>'};
 h+='<div style="background:var(--secondary-bg-color);padding:2px 16px 16px;border-radius:12px;border:1px solid var(--border-color);">';
-h+=sec('fa-id-card','Identity',cell('Computer Name',escapeHtml(dash(m.name)))+cell('Serial Number',escapeHtml(dash(m.serial)))+cell('Model',escapeHtml(dash(m.model)))+cell('OU',escapeHtml(dash(m.ou)),true),true);
+h+=sec('fa-id-card','Identity',cell('Computer Name',escapeHtml(dash(m.name)))+cell('Serial Number',escapeHtml(dash(m.serial)))+cell('Model',escapeHtml(dash(m.model)))+(m.client_id?cell('Travel Port Client ID',escapeHtml(m.client_id)):'')+cell('OU',escapeHtml(dash(m.ou)),true),true);
 h+=sec('fa-user','User',cell('User',escapeHtml(dash(String(m.user||'').replace(/\s*\(locked\)\s*$/i,''))))+cell('Display Name',escapeHtml(dash(m.display_name))));
 h+=sec('fa-microchip','System',cell('Windows',escapeHtml(dash(m.os)))+cell('SP / Release',escapeHtml(dash(m.release)))+cell('O/S Architecture',escapeHtml(dash(k.arch)))+cell('RAM',escapeHtml(dash(m.memory)))+cell('Activation Key',k.key?'<div style="display:flex;align-items:center;gap:8px;"><span style="user-select:all;min-width:0;word-break:break-all;">'+escapeHtml(k.key)+'</span><button type="button" class="custom-btn dl-copy" data-v="'+escapeHtml(k.key)+'" title="Copy" style="padding:2px 8px;flex:0 0 auto;"><i class="fa-regular fa-copy"></i></button></div>':'-',true));
 h+=sec('fa-network-wired','Network & Scan',cell('MAC',escapeHtml(dash(m.mac)))+cell('IP Address',escapeHtml(dash(m.ip)))+cell('Last Scanned',escapeHtml(fd(m.scan))));
@@ -11315,7 +11315,9 @@ if(a){a.style.background=autoOn?'var(--primary-accent-color)':'';a.style.color=a
 if(m){m.style.background=autoOn?'':'var(--primary-accent-color)';m.style.color=autoOn?'':'#fff'}}
 function agoTxt(v){if(!v)return 'never';var d=(Date.now()-new Date(v).getTime())/60000;if(d<1)return 'just now';if(d<60)return Math.round(d)+' min ago';if(d<1440)return Math.round(d/60)+' h ago';return Math.round(d/1440)+' d ago'}
 function aPill(st){var c=st==='success'?'var(--success-color)':st==='failed'?'var(--danger-color,#e5484d)':st==='missing'?'#f59e0b':'var(--secondary-color)';return '<span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:.78em;font-weight:700;color:'+c+';border:1px solid '+c+';">'+escapeHtml(st)+'</span>'}
-function dsTitle(k){var d=DS.filter(function(x){return x.k===k})[0];return d?d.t:k}
+var ODI={odi_main:['Odigeo Computers main report','fa-desktop'],odi_apps:['Odigeo Installed Applications','fa-layer-group'],odi_disks:['Odigeo Hard Disk serial number report','fa-hard-drive'],odi_health:['Odigeo Disk Health Percentage','fa-heartbeat']};
+function dsTitle(k){var d=DS.filter(function(x){return x.k===k})[0];return d?d.t:(ODI[k]?ODI[k][0]:k)}
+function dsIcon(k){var d=DS.filter(function(x){return x.k===k})[0];return d?d.i:(ODI[k]?ODI[k][1]:'fa-file-lines')}
 function renderAuto(){
 if(!autoState||!autoPane)return;
 var c=autoState.config,seen=c.last_seen?(Date.now()-new Date(c.last_seen).getTime())/60000:null;
@@ -11325,7 +11327,7 @@ h+='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-
 h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 16px;margin-top:12px;align-items:end;"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="dlAutoOn"'+(c.enabled?' checked':'')+'> Auto upload enabled</label><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="dlAutoMiss"'+(c.notify_missing?' checked':'')+'> Alert if a report is late</label><label title="The script looks for each report email only from its expected time until this many minutes after it (and a few minutes before). Outside those windows it does not search.">Look for the email for<select id="dlAutoEvery" style="'+AIS+'">'+[10,15,20,30,45,60].map(function(n){return '<option value="'+n+'"'+(n===c.check_every_min?' selected':'')+'>'+n+' min after expected time</option>'}).join('')+'</select></label></div></div>';
 autoState.settings.forEach(function(r){
 h+='<div class="dl-auto-card" data-ds="'+r.dataset+'" style="margin-top:12px;border:1px solid var(--border-color);border-radius:12px;padding:12px 14px;background:var(--secondary-bg-color);">';
-h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;"><i class="fa-solid '+(DS.filter(function(x){return x.k===r.dataset})[0]||{}).i+'" style="color:var(--primary-accent-color);margin-right:6px;"></i>'+escapeHtml(dsTitle(r.dataset))+'</div><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-f="enabled"'+(r.enabled?' checked':'')+'> Enabled</label></div>';
+h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;"><i class="fa-solid '+dsIcon(r.dataset)+'" style="color:var(--primary-accent-color);margin-right:6px;"></i>'+escapeHtml(dsTitle(r.dataset))+'</div><label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-f="enabled"'+(r.enabled?' checked':'')+'> Enabled</label></div>';
 h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px;">';
 h+='<label>Sender email<input type="text" data-f="sender" value="'+escapeHtml(r.sender||'')+'" placeholder="reports@company.com" style="'+AIS+'"></label>';
 h+='<label>Subject contains<input type="text" data-f="subject_contains" value="'+escapeHtml(r.subject_contains||'')+'" placeholder="optional" style="'+AIS+'"></label>';
@@ -11333,6 +11335,7 @@ h+='<label>File name contains<input type="text" data-f="filename_contains" value
 h+='<label>Arrives<select data-f="freq" style="'+AIS+'"><option value="daily"'+(r.freq==='daily'?' selected':'')+'>Every day</option><option value="weekly"'+(r.freq==='weekly'?' selected':'')+'>Every week</option></select></label>';
 h+='<label>Day (weekly)<select data-f="weekday" style="'+AIS+'">'+WDN.map(function(n,i){return '<option value="'+i+'"'+(i===r.weekday?' selected':'')+'>'+n+'</option>'}).join('')+'</select></label>';
 h+='<label>Expected time (Cairo)<input type="time" data-f="send_time" value="'+escapeHtml(r.send_time||'08:00')+'" style="'+AIS+'"></label>';
+h+='<label>Second time (optional)<input type="time" data-f="send_time2" value="'+escapeHtml(r.send_time2||'')+'" style="'+AIS+'"></label>';
 h+='<label>Alert after (min late)<input type="number" min="0" max="1440" data-f="grace_min" value="'+r.grace_min+'" style="'+AIS+'"></label>';
 h+='</div></div>'});
 h+='<div style="margin-top:14px;"><button type="button" class="custom-btn" data-act="save" style="background-color:var(--success-color);color:#fff;"><i class="fa-solid fa-floppy-disk"></i> Save settings</button></div>';
@@ -11373,7 +11376,7 @@ var st=Array.from(autoPane.querySelectorAll('.dl-auto-card')).map(function(card)
 return{config:cfg,settings:st}}
 async function autoSave(){
 var d=collectAuto();
-for(var i=0;i<d.settings.length;i++){var x=d.settings[i];if(x.enabled&&!String(x.sender||'').trim())return showNotification(dsTitle(x.dataset)+': sender email is required when enabled.','error');if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.send_time||''))return showNotification(dsTitle(x.dataset)+': expected time is invalid.','error')}
+for(var i=0;i<d.settings.length;i++){var x=d.settings[i];if(x.enabled&&!String(x.sender||'').trim())return showNotification(dsTitle(x.dataset)+': sender email is required when enabled.','error');if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.send_time||''))return showNotification(dsTitle(x.dataset)+': expected time is invalid.','error');if(x.send_time2&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.send_time2))return showNotification(dsTitle(x.dataset)+': second time is invalid.','error')}
 await rpc('dl_auto_save',d);
 showNotification('Auto report settings saved.','success');
 await loadAuto()}
@@ -11907,7 +11910,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261217125708';
+var APP_VERSION='20261218015715';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}

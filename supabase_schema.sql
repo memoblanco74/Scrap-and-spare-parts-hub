@@ -132,3 +132,92 @@ begin
   ) x;
   return jsonb_build_object('total', tot, 'checked', chk, 'rows', v);
 end $f$;
+
+
+-- Odigeo auto reports: dl_main.client_id, second send time, 4 new auto datasets (disabled until enabled in Auto Reports settings)
+alter table public.dl_main add column if not exists client_id text;
+alter table public.dl_auto_settings add column if not exists send_time2 text;
+alter table public.dl_auto_settings drop constraint if exists dl_auto_settings_dataset_check;
+alter table public.dl_auto_settings add constraint dl_auto_settings_dataset_check check (dataset = any (array['main','keys','disks','health','bitlocker','apps','odi_main','odi_apps','odi_disks','odi_health']));
+
+create or replace function pg_temp._rep(d text, o text, n text) returns text language plpgsql as $r$
+begin
+  if position(o in d) = 0 then raise exception 'pattern not found: %', left(o, 60); end if;
+  if position(o in substring(d from position(o in d) + 1)) > 0 then raise exception 'pattern not unique: %', left(o, 60); end if;
+  return replace(d, o, n);
+end $r$;
+
+do $mig$
+declare d text;
+begin
+  d := pg_get_functiondef('public.dl_merge_chunk(jsonb)'::regprocedure);
+  d := pg_temp._rep(d, $s$nullif(e->>12,'') as tpm_version$s$, $s$nullif(e->>12,'') as tpm_version, nullif(e->>13,'') as client_id$s$);
+  d := pg_temp._rep(d, $s$tpm_state = r.tpm_state, tpm_version = r.tpm_version
+          where batch_id = v_batch and name_lc = v_old;$s$, $s$tpm_state = r.tpm_state, tpm_version = r.tpm_version, client_id = coalesce(r.client_id, client_id)
+          where batch_id = v_batch and name_lc = v_old;$s$);
+  d := pg_temp._rep(d, $s$display_name, tpm_state, tpm_version)
+        values (v_batch, r.name, lower(r.name), r.serial, lower(r.serial), r.ou, r.usr, r.os_name, r.os_release, r.mac, r.ip, r.scan_date, r.memory, r.display_name, r.tpm_state, r.tpm_version)$s$, $s$display_name, tpm_state, tpm_version, client_id)
+        values (v_batch, r.name, lower(r.name), r.serial, lower(r.serial), r.ou, r.usr, r.os_name, r.os_release, r.mac, r.ip, r.scan_date, r.memory, r.display_name, r.tpm_state, r.tpm_version, r.client_id)$s$);
+  d := pg_temp._rep(d, $s$tpm_state = excluded.tpm_state, tpm_version = excluded.tpm_version
+        where dl_main.scan_date$s$, $s$tpm_state = excluded.tpm_state, tpm_version = excluded.tpm_version, client_id = coalesce(excluded.client_id, dl_main.client_id)
+        where dl_main.scan_date$s$);
+  d := pg_temp._rep(d, $s$v_old text; v_old_scan timestamp; v_good boolean;$s$, $s$v_old text; v_old_scan timestamp; v_good boolean; v_mb uuid; v_rows jsonb;$s$);
+  d := pg_temp._rep(d, $s$  else
+    select coalesce(jsonb_agg(jsonb_build_array(x.name_lc,$s$, $s$  else
+    select id into v_mb from dl_batches where dataset = 'main' and active limit 1;
+    select coalesce(jsonb_agg(jsonb_build_array(coalesce((select dm.name_lc from dl_main dm where dm.batch_id = v_mb and coalesce(public._dl_good_serial(nullif(e->>6,'')), false) and dm.serial_lc = lower(trim(e->>6)) order by dm.scan_date desc nulls last limit 1), lower(e->>0)), e->1, e->2, e->3, e->4, e->5)), '[]'::jsonb) into v_rows from jsonb_array_elements(payload->'rows') e;
+    select coalesce(jsonb_agg(jsonb_build_array(x.name_lc,$s$);
+  d := pg_temp._rep(d, $s$x.name_lc in (select lower(e->>0) from jsonb_array_elements(payload->'rows') e);$s$, $s$x.name_lc in (select lower(e->>0) from jsonb_array_elements(v_rows) e);$s$);
+  d := pg_temp._rep(d, $s$delete from dl_disks where batch_id = v_batch and name_lc in (select lower(e->>0) from jsonb_array_elements(payload->'rows') e);$s$, $s$delete from dl_disks where batch_id = v_batch and name_lc in (select lower(e->>0) from jsonb_array_elements(v_rows) e);$s$);
+  d := pg_temp._rep(d, $s$nullif(e->>4,'')::numeric, nullif(e->>5,'')
+    from jsonb_array_elements(payload->'rows') e;$s$, $s$nullif(e->>4,'')::numeric, nullif(e->>5,'')
+    from jsonb_array_elements(v_rows) e;$s$);
+  execute d;
+
+  d := pg_get_functiondef('public.dl_device(jsonb)'::regprocedure);
+  d := pg_temp._rep(d, $s$'tpm_version', m.tpm_version)$s$, $s$'tpm_version', m.tpm_version, 'client_id', m.client_id)$s$);
+  execute d;
+
+  d := pg_get_functiondef('public.dl_auto_save(jsonb)'::regprocedure);
+  d := pg_temp._rep(d, $s$      send_time = coalesce(nullif(s->>'send_time',''), '08:00'),$s$, $s$      send_time = coalesce(nullif(s->>'send_time',''), '08:00'),
+      send_time2 = nullif(s->>'send_time2',''),$s$);
+  d := pg_temp._rep(d, $s$    update dl_auto_settings set$s$, $s$    if coalesce(s->>'send_time2','') <> '' and s->>'send_time2' !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise exception 'Invalid second time for %', s->>'dataset'; end if;
+    update dl_auto_settings set$s$);
+  execute d;
+
+  d := pg_get_functiondef('public.dl_auto_get(jsonb)'::regprocedure);
+  d := pg_temp._rep(d, $s$when 'bitlocker' then 5 else 6 end$s$, $s$when 'bitlocker' then 5 when 'apps' then 6 when 'odi_main' then 7 when 'odi_apps' then 8 when 'odi_disks' then 9 when 'odi_health' then 10 else 11 end$s$);
+  execute d;
+
+  d := pg_get_functiondef('public.dl_auto_agent_config(jsonb)'::regprocedure);
+  d := pg_temp._rep(d, $s$v_flags jsonb;
+begin$s$, $s$v_flags jsonb; t text;
+begin$s$);
+  d := pg_temp._rep(d, $s$    for r in select * from dl_auto_settings where enabled and sender is not null loop
+      slot_ts := (case when r.freq = 'daily' then now_l::date else now_l::date - ((extract(dow from now_l)::int - r.weekday + 7) % 7) end) + r.send_time::time;
+      if now_l >= slot_ts + make_interval(mins => r.grace_min)
+         and (r.updated_at at time zone 'Africa/Cairo') <= slot_ts + make_interval(mins => r.grace_min)
+         and not exists (select 1 from dl_auto_log l where l.dataset = r.dataset and l.status = 'success' and (l.created_at at time zone 'Africa/Cairo') >= slot_ts)
+         and not exists (select 1 from dl_auto_log l where l.ukey = 'missing:' || r.dataset || ':' || slot_ts::text) then
+        v_over := v_over || jsonb_build_object('dataset', r.dataset, 'ukey', 'missing:' || r.dataset || ':' || slot_ts::text, 'expected', to_char(slot_ts, 'YYYY-MM-DD HH24:MI'));
+      end if;
+    end loop;$s$, $s$    for r in select * from dl_auto_settings where enabled and sender is not null loop
+      foreach t in array array_remove(array[r.send_time, nullif(r.send_time2,'')], null) loop
+        slot_ts := (case when r.freq = 'daily' then now_l::date else now_l::date - ((extract(dow from now_l)::int - r.weekday + 7) % 7) end) + t::time;
+        if now_l >= slot_ts + make_interval(mins => r.grace_min)
+           and (r.updated_at at time zone 'Africa/Cairo') <= slot_ts + make_interval(mins => r.grace_min)
+           and not exists (select 1 from dl_auto_log l where l.dataset = r.dataset and l.status = 'success' and (l.created_at at time zone 'Africa/Cairo') >= slot_ts)
+           and not exists (select 1 from dl_auto_log l where l.ukey = 'missing:' || r.dataset || ':' || slot_ts::text) then
+          v_over := v_over || jsonb_build_object('dataset', r.dataset, 'ukey', 'missing:' || r.dataset || ':' || slot_ts::text, 'expected', to_char(slot_ts, 'YYYY-MM-DD HH24:MI'));
+        end if;
+      end loop;
+    end loop;$s$);
+  d := pg_temp._rep(d, $s$  if c.enabled and c.notify_missing then$s$, $s$  v_counts := v_counts || jsonb_build_object('odi_main', (select count(*) from dl_main m join dl_batches b on b.id = m.batch_id and b.active where m.client_id is not null));
+  if c.enabled and c.notify_missing then$s$);
+  execute d;
+end $mig$;
+
+insert into public.dl_auto_settings(dataset, enabled, sender, subject_contains, filename_contains, freq, weekday, send_time, send_time2, grace_min)
+select v.ds, false, 'ahmed.khalifa@xceedcc.com', 'Odigeo Account Inventory', v.fn, 'daily', 0, '08:00', '20:00', 120
+from (values ('odi_main','All Odigeo Computers main report'), ('odi_apps','All Installed Applications Auto reports'), ('odi_disks','Hard Disk serial number reports not short by Group'), ('odi_health','Disk Health Percentage by CrystalDiskInfo')) v(ds, fn)
+on conflict (dataset) do nothing;

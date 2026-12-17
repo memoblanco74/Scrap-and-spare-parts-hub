@@ -1,11 +1,15 @@
-var DS_ORDER = ['main', 'keys', 'disks', 'health', 'bitlocker', 'apps'];
+var DS_ORDER = ['main', 'keys', 'disks', 'health', 'bitlocker', 'apps', 'odi_main', 'odi_apps', 'odi_disks', 'odi_health'];
 var DS_TITLE = {
   main: 'All Xceed Computers main report',
   keys: 'Windows 10 installed key',
   disks: 'Hard Disk serial number reports',
   health: 'Disk Health Percentage',
   bitlocker: 'BitLocker Recovery Password',
-  apps: 'All Installed Applications'
+  apps: 'All Installed Applications',
+  odi_main: 'Odigeo Computers main report',
+  odi_apps: 'Odigeo Installed Applications',
+  odi_disks: 'Odigeo Hard Disk serial number report',
+  odi_health: 'Odigeo Disk Health Percentage'
 };
 var MAX_RUN_MS = 270000;
 
@@ -85,14 +89,24 @@ function cairoNow_() {
 }
 
 function windowSlot_(s, now, windowMin) {
-  var p = String(s.send_time || '08:00').split(':');
+  var times = [s.send_time || '08:00'];
+  if (s.send_time2) times.push(s.send_time2);
+  for (var i = 0; i < times.length; i++) {
+    var r = slotFor_(s, times[i], now, windowMin);
+    if (r) return r;
+  }
+  return null;
+}
+
+function slotFor_(s, tm, now, windowMin) {
+  var p = String(tm).split(':');
   var t = Number(p[0]) * 60 + Number(p[1]);
   var diff = (now.mins - t + 1440) % 1440;
   var pre = diff >= 1440 - PRE_WINDOW_MIN;
   if (!pre && diff > windowMin) return null;
   var day = pre ? (now.dow + 1) % 7 : now.dow;
   if (s.freq === 'weekly' && Number(s.weekday) !== day) return null;
-  return (pre ? 'next:' : '') + now.date + ' ' + s.send_time;
+  return (pre ? 'next:' : '') + now.date + ' ' + tm;
 }
 
 function autoReportsTick() {
@@ -387,7 +401,37 @@ function parseApps_(rows) {
   return out;
 }
 
-var PARSERS = { main: parseMain_, keys: parseKeys_, disks: parseDisks_, health: parseHealth_, bitlocker: parseBitlocker_, apps: parseApps_ };
+function parseOdiMain_(rows) {
+  var h = findHeader_(rows, ['Computer Name', 'Computer Serial Number', 'Computer AD Path', 'Computer Successful Scan Date', 'PowerShell (Travel Port Client ID (2)) String'], DS_TITLE.odi_main);
+  var m = h.m, out = [];
+  function g(r, k) { return (k in m) ? s_(r[m[k]]) : ''; }
+  for (var j = h.i + 1; j < rows.length; j++) {
+    var r = rows[j]; if (!r) continue;
+    var n = s_(r[m['Computer Name']]); if (!n) continue;
+    var cid = g(r, 'PowerShell (Travel Port Client ID (2)) String').replace(/^\s*Client Identifier\s*:\s*/i, '').trim();
+    out.push([n, g(r, 'Computer Serial Number'), g(r, 'Computer AD Path'), g(r, 'Computer Current User Name').replace(/\s*\(locked\)\s*$/i, ''), g(r, 'Computer O/S Name'), g(r, 'Computer SP / Release'), g(r, 'Computer MAC Address'), g(r, 'Computer IP Address'), ser_(r[m['Computer Successful Scan Date']]), g(r, 'Computer Memory'), g(r, 'Computer Current User Display Name'), g(r, 'Computer TPM State'), g(r, 'Computer TPM Version'), cid]);
+  }
+  return out;
+}
+
+function parseOdiDisks_(rows) {
+  var h = findHeader_(rows, ['Computer Name', 'Computer Serial Number', 'Disk Drive Physical Disk Type', 'Disk Drive Model', 'Disk Drive Serial Number', 'Disk Drive Size GB', 'Disk Drive SMART Status'], DS_TITLE.odi_disks);
+  var m = h.m, items = [], newest = {};
+  var di = 'Computer Successful Scan Date' in m ? m['Computer Successful Scan Date'] : -1;
+  for (var j = h.i + 1; j < rows.length; j++) {
+    var r = rows[j]; if (!r) continue;
+    var n = s_(r[m['Computer Name']]); if (!n) continue;
+    var dt = s_(r[m['Disk Drive Physical Disk Type']]), dm = s_(r[m['Disk Drive Model']]);
+    if (!dt && !dm) continue;
+    var cs = s_(r[m['Computer Serial Number']]), sc = di >= 0 ? ser_(r[di]) : '';
+    var key = goodSerial_(cs) ? cs.toLowerCase() : 'n:' + n.toLowerCase();
+    if (!newest[key] || sc > newest[key].sc || (sc === newest[key].sc && n.toLowerCase() === newest[key].n)) newest[key] = { n: n.toLowerCase(), sc: sc };
+    items.push({ key: key, n: n.toLowerCase(), row: [n, dt, dm, s_(r[m['Disk Drive Serial Number']]), r[m['Disk Drive Size GB']] == null ? '' : String(r[m['Disk Drive Size GB']]), s_(r[m['Disk Drive SMART Status']]), goodSerial_(cs) ? cs : ''] });
+  }
+  return items.filter(function (x) { return newest[x.key].n === x.n; }).map(function (x) { return x.row; });
+}
+
+var PARSERS = { main: parseMain_, keys: parseKeys_, disks: parseDisks_, health: parseHealth_, bitlocker: parseBitlocker_, apps: parseApps_, odi_main: parseOdiMain_, odi_apps: parseApps_, odi_disks: parseOdiDisks_, odi_health: parseHealth_ };
 
 function parseBitlocker_(rows) {
   var P = 'PowerShell (Bitlocker Recovery Password) ';
@@ -471,5 +515,9 @@ var UPLOADERS = {
   disks: function (d, f) { return uploadMerge_('disks', d, f); },
   bitlocker: function (d, f) { return uploadMerge_('bitlocker', d, f); },
   health: uploadHealth_,
-  apps: uploadApps_
+  apps: uploadApps_,
+  odi_main: function (d, f) { return uploadMerge_('main', d, '[Odigeo] ' + f); },
+  odi_apps: function (d, f) { return uploadApps_(d, '[Odigeo] ' + f); },
+  odi_disks: function (d, f) { return uploadMerge_('disks', d, '[Odigeo] ' + f); },
+  odi_health: function (d, f) { return uploadHealth_(d, '[Odigeo] ' + f); }
 };
