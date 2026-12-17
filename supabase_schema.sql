@@ -43,3 +43,24 @@ begin
     execute d2;
   end if;
 end $m$;
+
+
+-- Device Lookup: Naming Check (permission deviceLookup.canViewNaming)
+create or replace function public.dl_naming_check(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v jsonb; tot int; chk int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewNaming') then
+    raise exception 'Permission denied';
+  end if;
+  select count(*) into tot from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active;
+  select count(*) into chk from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active
+    where dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'xceed';
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.name), '[]'::jsonb) into v from (
+    select dm.name, dm.usr, dm.display_name, dm.serial, dm.ou, dm.scan_date,
+      upper(split_part(dm.name,'-',1)) || '-' || upper(trim(dm.usr)) || '-' || split_part(dm.name,'-',3) as expected
+    from dl_main dm join dl_batches b on b.id = dm.batch_id and b.active
+    where dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'xceed'
+      and upper(split_part(dm.name,'-',2)) <> upper(trim(dm.usr))
+  ) x;
+  return jsonb_build_object('total', tot, 'checked', chk, 'rows', v);
+end $f$;
