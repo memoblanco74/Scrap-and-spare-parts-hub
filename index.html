@@ -7072,7 +7072,7 @@ function getFilteredUsageReportLocal(types, sites, startDate, endDate, usageData
 }
 function buildUsageTableHtml(f){
 let tl = 0;
-let h = '<table id="reportTable" style="font-size:0.8em;"><thead><tr><th style="text-align:center;"><input type="checkbox" id="reportSelectAllCheckbox" title="Select All"></th><th>Date</th><th>Part ID</th><th>Part SN</th><th>Type</th><th>Part Brand</th><th>Part Model</th><th>Qty</th><th>Source Brand</th><th>Source Model</th><th>Source SN</th><th>Dest Brand</th><th>Dest Model</th><th>Dest SN</th><th>Account</th><th>Asset</th><th>Change</th><th>Incident</th><th>Upgrade Plan</th><th>Action</th></tr></thead><tbody>';
+let h = '<table id="reportTable" style="font-size:0.8em;"><thead><tr><th style="text-align:center;"><input type="checkbox" id="reportSelectAllCheckbox" title="Select All"></th><th>Date</th><th>Account</th><th>Part ID</th><th>Part SN</th><th>Type</th><th>Part Brand</th><th>Part Model</th><th>Qty</th><th>Source Brand</th><th>Source Model</th><th>Source SN</th><th>Dest Brand</th><th>Dest Model</th><th>Dest SN</th><th>Asset</th><th>Change</th><th>Incident</th><th>Upgrade Plan</th><th>Action</th></tr></thead><tbody>';
 if (!f || f.length === 0) {
 h += '<tr><td colspan="20">'+emptyStateHtml('fa-folder-open','No records found.')+'</td></tr>';
 } else {
@@ -7091,6 +7091,7 @@ const usageId = x.usageId || x.usage_id || x.id || '';
 h += '<tr>' +
 '<td style="text-align:center;"><input type="checkbox" class="usage-row-checkbox" data-usage-id="' + usageId + '"></td>' +
 '<td style="white-space:pre;">' + (x.date ? formatDT(x.date) : '-') + '</td>' +
+'<td>' + (x.account || '-') + '</td>' +
 '<td>' + partId + '</td>' +
 '<td>' + partSN + '</td>' +
 '<td>' + (x.type || '-') + '</td>' +
@@ -7103,7 +7104,6 @@ h += '<tr>' +
 '<td>' + destBrand + '</td>' +
 '<td>' + destModel + '</td>' +
 '<td>' + destSN + '</td>' +
-'<td>' + (x.account || '-') + '</td>' +
 '<td>' + (x.asset || '-') + '</td>' +
 '<td>' + (x.change || '-') + '</td>' +
 '<td>' + (x.incident || '-') + '</td>' +
@@ -7163,7 +7163,7 @@ if (selectedReserved.length > 0) {
 
 const r = getFilteredUsageReportLocal(t.includes('Frame') ? [] : t, s, st, en, freshUsageData, freshPartsData);
 let tl = 0;
-let h = '<table id="reportTable" style="font-size:0.8em;"><thead><tr><th style="text-align:center;"><input type="checkbox" id="reportSelectAllCheckbox" title="Select All"></th><th>Date</th><th>Part ID</th><th>Part SN</th><th>Type</th><th>Part Brand</th><th>Part Model</th><th>Qty</th><th>Source Brand</th><th>Source Model</th><th>Source SN</th><th>Dest Brand</th><th>Dest Model</th><th>Dest SN</th><th>Account</th><th>Asset</th><th>Change</th><th>Incident</th><th>Upgrade Plan</th><th>Action</th></tr></thead><tbody>';
+let h = '<table id="reportTable" style="font-size:0.8em;"><thead><tr><th style="text-align:center;"><input type="checkbox" id="reportSelectAllCheckbox" title="Select All"></th><th>Date</th><th>Account</th><th>Part ID</th><th>Part SN</th><th>Type</th><th>Part Brand</th><th>Part Model</th><th>Qty</th><th>Source Brand</th><th>Source Model</th><th>Source SN</th><th>Dest Brand</th><th>Dest Model</th><th>Dest SN</th><th>Asset</th><th>Change</th><th>Incident</th><th>Upgrade Plan</th><th>Action</th></tr></thead><tbody>';
 if (!r || r.length === 0) {
 h += '<tr><td colspan="20">'+emptyStateHtml('fa-folder-open','No records found.')+'</td></tr>';
 } else {
@@ -7204,6 +7204,7 @@ const usageId = x.usageId || x.usage_id || x.id || '';
 h += '<tr>' +
 '<td style="text-align:center;"><input type="checkbox" class="usage-row-checkbox" data-usage-id="' + usageId + '"></td>' +
 '<td style="white-space:pre;">' + (x.date ? formatDT(x.date) : '-') + '</td>' +
+'<td>' + (x.account || '-') + '</td>' +
 '<td>' + partId + '</td>' +
 '<td>' + partSN + '</td>' +
 '<td>' + (x.type || '-') + '</td>' +
@@ -7216,7 +7217,6 @@ h += '<tr>' +
 '<td>' + destBrand + '</td>' +
 '<td>' + destModel + '</td>' +
 '<td>' + destSN + '</td>' +
-'<td>' + (x.account || '-') + '</td>' +
 '<td>' + (x.asset || '-') + '</td>' +
 '<td>' + (x.change || '-') + '</td>' +
 '<td>' + (x.incident || '-') + '</td>' +
@@ -11907,7 +11907,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261217094352';
+var APP_VERSION='20261217103148';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
