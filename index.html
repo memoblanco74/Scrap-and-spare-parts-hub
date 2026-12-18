@@ -11939,7 +11939,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261218235109';
+var APP_VERSION='20261218235452';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12670,7 +12670,7 @@ fillLocs()}
 function fillLocs(){var ps=(typeof allSpareParts!=='undefined'?allSpareParts:[])||[];var s=document.getElementById('sprSite').value.trim().toLowerCase();
 document.getElementById('sprLocs').innerHTML=uniq(ps.filter(function(p){return !s||String(p.site||'').toLowerCase()===s}).map(function(p){return p.location})).map(function(x){return '<option value="'+esc(x)+'">'}).join('')}
 async function loadParts(){var d=await rpc('sp_req_parts');RQ.parts=d||[];var sel=document.getElementById('sprPart'),cur=sel.value;
-sel.innerHTML='<option value="">Select type...</option>'+RQ.parts.map(function(p,i){return '<option value="'+i+'">'+esc([p.type,p.brand,p.model].filter(Boolean).join(' '))+' — available '+p.qty+'</option>'}).join('');
+sel.innerHTML='<option value="">Select type...</option>'+RQ.parts.map(function(p,i){return '<option value="'+i+'">'+esc(p.type)+' — available '+p.qty+'</option>'}).join('');
 if(cur&&sel.querySelector('option[value="'+cur+'"]'))sel.value=cur}
 async function loadMine(){var rows=await rpc('sp_req_list',{mode:'mine'});var tb=document.getElementById('sprMine');
 if(!rows||!rows.length){tb.innerHTML='<tr><td colspan="12" class="q-mut" style="text-align:center;padding:18px">No requests yet.</td></tr>';return}
@@ -12715,7 +12715,7 @@ box.innerHTML='<div class="q-card"><h3>Request #'+r.id+' — '+esc(pname(r))+'</
 loadCards(r.id)}
 async function loadCards(id){try{var c=await rpc('sp_req_cards',{id:id});if(AP.sel!==id)return;AP.cards=c||[];var s=document.getElementById('spaCard');if(!s)return;
 if(!AP.cards.length){s.innerHTML='<option value="">No store card has stock for this part</option>';return}
-s.innerHTML=AP.cards.map(function(x){return '<option value="'+x.id+'">Card #'+x.id+' — qty '+x.quantity+(x.date?' — '+esc(String(x.date).slice(0,10)):'')+(x.purchaseOrder?' — PO '+esc(x.purchaseOrder):'')+(x.locked?' — LOCKED':'')+'</option>'}).join('')}catch(e){err(e)}}
+s.innerHTML=AP.cards.map(function(x){return '<option value="'+x.id+'">Card #'+x.id+(x.brand||x.model?' — '+esc([x.brand,x.model].filter(Boolean).join(' ')):'')+' — qty '+x.quantity+(x.date?' — '+esc(String(x.date).slice(0,10)):'')+(x.purchaseOrder?' — PO '+esc(x.purchaseOrder):'')+(x.locked?' — LOCKED':'')+'</option>'}).join('')}catch(e){err(e)}}
 async function loadA(){if(AP.busy)return;AP.busy=true;try{AP.rows=await rpc('sp_req_list',{mode:'all'})||[];AP.last=Date.now();renderK();renderT();renderPanel()}catch(e){err(e)}finally{AP.busy=false}}
 document.getElementById('spaRefresh').addEventListener('click',loadA);
 document.getElementById('spaQ').addEventListener('input',function(){AP.q=this.value.trim();renderT()});

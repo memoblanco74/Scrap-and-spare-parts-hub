@@ -468,3 +468,24 @@ begin
   if d2 = d then raise exception 'admin_list_users pattern not found'; end if;
   execute d2;
 end $m$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.sp_req_parts(jsonb)'::regprocedure);
+  d2 := replace(replace(d, 'select type t, coalesce(brand,'''') b, coalesce(model,'''') m, sum(quantity)::int q', 'select type t, ''''::text b, ''''::text m, sum(quantity)::int q'), 'group by 1,2,3', 'group by 1');
+  if d2 = d then raise exception 'parts pattern'; end if;
+  execute d2;
+  d := pg_get_functiondef('public.sp_req_create(jsonb)'::regprocedure);
+  d2 := replace(d, 'and coalesce(brand,'''') = v_brand and coalesce(model,'''') = v_model;', 'and (v_brand = '''' or coalesce(brand,'''') = v_brand) and (v_model = '''' or coalesce(model,'''') = v_model);');
+  if d2 = d then raise exception 'create pattern'; end if;
+  execute d2;
+  d := pg_get_functiondef('public.sp_req_cards(jsonb)'::regprocedure);
+  d2 := replace(replace(d, 'and s.type = r.part_type and coalesce(s.brand,'''') = r.part_brand and coalesce(s.model,'''') = r.part_model', 'and s.type = r.part_type and (r.part_brand = '''' or coalesce(s.brand,'''') = r.part_brand) and (r.part_model = '''' or coalesce(s.model,'''') = r.part_model)'), '''id'', s.id,', '''id'', s.id, ''brand'', coalesce(s.brand,''''), ''model'', coalesce(s.model,''''),');
+  if d2 = d then raise exception 'cards pattern'; end if;
+  execute d2;
+  d := pg_get_functiondef('public.sp_req_decide(jsonb)'::regprocedure);
+  d2 := replace(d, 'if c.type <> r.part_type or coalesce(c.brand,'''') <> r.part_brand or coalesce(c.model,'''') <> r.part_model then', 'if c.type <> r.part_type or (r.part_brand <> '''' and coalesce(c.brand,'''') <> r.part_brand) or (r.part_model <> '''' and coalesce(c.model,'''') <> r.part_model) then');
+  if d2 = d then raise exception 'decide pattern'; end if;
+  execute d2;
+end $m$;
