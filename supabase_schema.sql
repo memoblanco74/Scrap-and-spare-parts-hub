@@ -221,3 +221,250 @@ insert into public.dl_auto_settings(dataset, enabled, sender, subject_contains, 
 select v.ds, false, 'ahmed.khalifa@xceedcc.com', 'Odigeo Account Inventory', v.fn, 'daily', 0, '08:00', '20:00', 120
 from (values ('odi_main','All Odigeo Computers main report'), ('odi_apps','All Installed Applications Auto reports'), ('odi_disks','Hard Disk serial number reports not short by Group'), ('odi_health','Disk Health Percentage by CrystalDiskInfo')) v(ds, fn)
 on conflict (dataset) do nothing;
+
+-- Spare part request flow
+alter table public.users add column if not exists email text;
+
+create table if not exists public.sp_requests (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  requester text not null,
+  part_type text not null,
+  part_brand text not null default '',
+  part_model text not null default '',
+  qty_req int not null check (qty_req > 0),
+  qty_appr int,
+  site text not null,
+  location text not null,
+  reserved_for text not null,
+  incident text not null,
+  device_serial text not null,
+  device_model text not null default '',
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  approver text,
+  move_ticket text,
+  card_id bigint,
+  new_card_id bigint,
+  reject_reason text,
+  decided_at timestamptz
+);
+create index if not exists sp_requests_status_idx on public.sp_requests (status, id desc);
+create index if not exists sp_requests_requester_idx on public.sp_requests (requester, id desc);
+alter table public.sp_requests enable row level security;
+
+create table if not exists public.sp_mail_outbox (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  to_email text not null,
+  subject text not null,
+  body text not null,
+  sent_at timestamptz,
+  tries int not null default 0,
+  last_err text
+);
+create index if not exists sp_mail_outbox_pending_idx on public.sp_mail_outbox (id) where sent_at is null;
+alter table public.sp_mail_outbox enable row level security;
+
+create or replace function public._sp_perm_json(u public.users) returns jsonb language sql immutable as $$
+  select case when jsonb_typeof(u.permissions_json)='string' then (u.permissions_json #>> '{}')::jsonb else u.permissions_json end
+$$;
+
+create or replace function public._sp_approver_mails() returns setof text language sql security definer set search_path to 'public' as $$
+  select distinct trim(u.email) from public.users u
+  where coalesce(trim(u.email),'') <> '' and not coalesce(u.disabled,false)
+    and coalesce((public._sp_perm_json(u))->'spApprover'->>'visible','false') = 'true'
+$$;
+
+create or replace function public._sp_mail(p_to text, p_subject text, p_body text) returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  if coalesce(trim(p_to),'') = '' then return; end if;
+  insert into public.sp_mail_outbox (to_email, subject, body) values (trim(p_to), p_subject, p_body);
+end $$;
+
+create or replace function public._sp_name(p_user text) returns text language sql stable security definer set search_path to 'public' as $$
+  select coalesce(nullif(trim((select comment from public.users where username = p_user)),''), p_user)
+$$;
+
+create or replace function public.sp_req_model(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not (public._user_has_perm(payload->>'username', payload->>'password', 'spRequester', 'visible')
+       or public._user_has_perm(payload->>'username', payload->>'password', 'spApprover', 'visible')) then
+    raise exception 'Permission denied';
+  end if;
+  return jsonb_build_object('model', coalesce(public._dl_model_of(trim(coalesce(payload->>'serial',''))), ''));
+end $$;
+
+create or replace function public.sp_req_parts(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'spRequester', 'visible') then
+    raise exception 'Permission denied';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('type', t, 'brand', b, 'model', m, 'qty', q) order by t, b, m)
+    from (
+      select type t, coalesce(brand,'') b, coalesce(model,'') m, sum(quantity)::int q
+      from public.spareparts where location = 'Smart Village Store' and quantity > 0
+      group by 1,2,3
+    ) x
+  ), '[]'::jsonb);
+end $$;
+
+create or replace function public.sp_req_create(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_u text := payload->>'username';
+  v_qty int := nullif(payload->>'qty','')::int;
+  v_type text := trim(coalesce(payload->>'type',''));
+  v_brand text := trim(coalesce(payload->>'brand',''));
+  v_model text := trim(coalesce(payload->>'model',''));
+  v_site text := trim(coalesce(payload->>'site',''));
+  v_loc text := trim(coalesce(payload->>'location',''));
+  v_res text := trim(coalesce(payload->>'reservedFor',''));
+  v_inc text := trim(coalesce(payload->>'incident',''));
+  v_sn text := upper(trim(coalesce(payload->>'serial','')));
+  v_dm text;
+  v_stock int;
+  v_id bigint;
+  m text;
+  v_subj text;
+  v_body text;
+begin
+  if not public._user_has_perm(v_u, payload->>'password', 'spRequester', 'visible') then raise exception 'Permission denied'; end if;
+  if v_qty is null or v_qty < 1 then raise exception 'Quantity must be at least 1.'; end if;
+  if v_type = '' or v_site = '' or v_loc = '' or v_res = '' or v_inc = '' or v_sn = '' then raise exception 'Please fill all fields.'; end if;
+  select coalesce(sum(quantity),0) into v_stock from public.spareparts
+   where location = 'Smart Village Store' and type = v_type and coalesce(brand,'') = v_brand and coalesce(model,'') = v_model;
+  if v_stock <= 0 then raise exception 'This part is not available in the store.'; end if;
+  v_dm := coalesce(public._dl_model_of(v_sn), nullif(trim(coalesce(payload->>'deviceModel','')),''), '');
+  insert into public.sp_requests (requester, part_type, part_brand, part_model, qty_req, site, location, reserved_for, incident, device_serial, device_model)
+  values (v_u, v_type, v_brand, v_model, v_qty, v_site, v_loc, v_res, v_inc, v_sn, v_dm) returning id into v_id;
+  v_subj := '[Spare Parts] New request #' || v_id || ' - ' || v_qty || 'x ' || trim(v_type || ' ' || v_brand || ' ' || v_model);
+  v_body := 'A new spare part request is waiting for your approval.' || E'\n\n'
+    || 'Request #: ' || v_id || E'\n'
+    || 'Requested by: ' || public._sp_name(v_u) || ' (' || v_u || ')' || E'\n'
+    || 'Part: ' || trim(v_type || ' ' || v_brand || ' ' || v_model) || E'\n'
+    || 'Quantity: ' || v_qty || E'\n'
+    || 'Site: ' || v_site || E'\n'
+    || 'Location: ' || v_loc || E'\n'
+    || 'Account: ' || v_res || E'\n'
+    || 'Incident: ' || v_inc || E'\n'
+    || 'Device serial: ' || v_sn || E'\n'
+    || 'Device model: ' || coalesce(nullif(v_dm,''),'-') || E'\n';
+  for m in select * from public._sp_approver_mails() loop
+    perform public._sp_mail(m, v_subj, v_body);
+  end loop;
+  return jsonb_build_object('ok', true, 'id', v_id, 'model', v_dm, 'approvers', (select count(*) from public._sp_approver_mails()));
+end $$;
+
+create or replace function public.sp_req_list(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare v_u text := payload->>'username'; v_mode text := coalesce(payload->>'mode','mine');
+begin
+  if v_mode = 'all' then
+    if not public._user_has_perm(v_u, payload->>'password', 'spApprover', 'visible') then raise exception 'Permission denied'; end if;
+  else
+    if not public._user_has_perm(v_u, payload->>'password', 'spRequester', 'visible') then raise exception 'Permission denied'; end if;
+  end if;
+  return coalesce((
+    select jsonb_agg(to_jsonb(r) || jsonb_build_object('requester_name', public._sp_name(r.requester)) order by r.id desc)
+    from (select * from public.sp_requests where (v_mode = 'all' or requester = v_u) order by id desc limit 500) r
+  ), '[]'::jsonb);
+end $$;
+
+create or replace function public.sp_req_cards(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare r public.sp_requests;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'spApprover', 'visible') then raise exception 'Permission denied'; end if;
+  select * into r from public.sp_requests where id = nullif(payload->>'id','')::bigint;
+  if not found then raise exception 'Request not found.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', s.id, 'quantity', s.quantity, 'date', s.date, 'purchaseOrder', coalesce(s.purchase_order,''), 'comment', coalesce(s.comment,''), 'locked', coalesce(s.use_locked,false)) order by s.date, s.id)
+    from public.spareparts s
+    where s.location = 'Smart Village Store' and s.quantity > 0 and s.type = r.part_type and coalesce(s.brand,'') = r.part_brand and coalesce(s.model,'') = r.part_model
+  ), '[]'::jsonb);
+end $$;
+
+create or replace function public.sp_req_decide(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_u text := payload->>'username';
+  v_act text := payload->>'action';
+  r public.sp_requests;
+  c public.spareparts;
+  v_qty int := nullif(payload->>'qty','')::int;
+  v_card bigint := nullif(payload->>'cardId','')::bigint;
+  v_mv text := trim(coalesce(payload->>'moveTicket',''));
+  v_reason text := trim(coalesce(payload->>'reason',''));
+  v_res jsonb;
+  v_to text;
+  v_part text;
+begin
+  if not public._user_has_perm(v_u, payload->>'password', 'spApprover', 'canApprove') then raise exception 'Permission denied'; end if;
+  select * into r from public.sp_requests where id = nullif(payload->>'id','')::bigint for update;
+  if not found then raise exception 'Request not found.'; end if;
+  if r.status <> 'pending' then raise exception 'This request was already %.', r.status; end if;
+  v_part := trim(r.part_type || ' ' || r.part_brand || ' ' || r.part_model);
+  select email into v_to from public.users where username = r.requester;
+
+  if v_act = 'reject' then
+    if v_reason = '' then raise exception 'Please write the rejection reason.'; end if;
+    update public.sp_requests set status = 'rejected', approver = v_u, reject_reason = v_reason, decided_at = now() where id = r.id;
+    perform public._sp_mail(v_to, '[Spare Parts] Request #' || r.id || ' rejected',
+      'Your spare part request was rejected.' || E'\n\n' || 'Request #: ' || r.id || E'\n' || 'Part: ' || v_part || E'\n' || 'Quantity: ' || r.qty_req || E'\n'
+      || 'Rejected by: ' || public._sp_name(v_u) || E'\n' || 'Reason: ' || v_reason || E'\n');
+    return jsonb_build_object('ok', true, 'status', 'rejected', 'mailed', coalesce(trim(v_to),'') <> '');
+  elsif v_act = 'approve' then
+    if v_qty is null or v_qty < 1 then raise exception 'Approved quantity must be at least 1.'; end if;
+    if v_qty > r.qty_req then raise exception 'Approved quantity cannot exceed the requested quantity (%).', r.qty_req; end if;
+    if v_card is null then raise exception 'Choose the store card to deduct from.'; end if;
+    if v_mv = '' then raise exception 'Move ticket number is required.'; end if;
+    select * into c from public.spareparts where id = v_card for update;
+    if not found or c.location <> 'Smart Village Store' then raise exception 'The chosen card is not a Smart Village Store card.'; end if;
+    if c.type <> r.part_type or coalesce(c.brand,'') <> r.part_brand or coalesce(c.model,'') <> r.part_model then raise exception 'The chosen card does not match the requested part.'; end if;
+    perform public._part_lock_guard('single', jsonb_build_object('partId', v_card, 'username', v_u, 'password', payload->>'password'));
+    v_res := public.deduct_part_transaction_core(jsonb_build_object(
+      'mode','storeTransfer','partId',v_card,'quantity',v_qty,'type',c.type,'brand',c.brand,'model',c.model,'category',c.category,
+      'site',r.site,'location',r.location,'reservedFor',r.reserved_for,'incident',v_mv,'purchaseOrder',coalesce(c.purchase_order,''),
+      'date',to_char((now() at time zone 'Africa/Cairo')::date,'YYYY-MM-DD'),'account',v_u));
+    update public.sp_requests set status = 'approved', approver = v_u, qty_appr = v_qty, move_ticket = v_mv, card_id = v_card,
+      new_card_id = nullif(v_res->>'newCardId','')::bigint, decided_at = now() where id = r.id;
+    perform public._sp_mail(v_to, '[Spare Parts] Request #' || r.id || ' approved',
+      'Your spare part request was approved.' || E'\n\n' || 'Request #: ' || r.id || E'\n' || 'Part: ' || v_part || E'\n'
+      || 'Requested quantity: ' || r.qty_req || E'\n' || 'Approved quantity: ' || v_qty || E'\n'
+      || 'New card number: ' || coalesce(v_res->>'newCardId','-') || E'\n' || 'Move ticket: ' || v_mv || E'\n'
+      || 'Site / Location: ' || r.site || ' / ' || r.location || E'\n' || 'Approved by: ' || public._sp_name(v_u) || E'\n');
+    return jsonb_build_object('ok', true, 'status', 'approved', 'newCardId', v_res->>'newCardId', 'mailed', coalesce(trim(v_to),'') <> '');
+  end if;
+  raise exception 'Unknown action.';
+end $$;
+
+create or replace function public.sp_mail_pull(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._dl_auto_agent_ok(payload) then raise exception 'Permission denied'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'to', to_email, 'subject', subject, 'body', body) order by id)
+    from (select * from public.sp_mail_outbox where sent_at is null and tries < 5 order by id limit 20) q), '[]'::jsonb);
+end $$;
+
+create or replace function public.sp_mail_done(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare e jsonb;
+begin
+  if not public._dl_auto_agent_ok(payload) then raise exception 'Permission denied'; end if;
+  update public.sp_mail_outbox set sent_at = now(), tries = tries + 1, last_err = null
+    where id in (select (x)::bigint from jsonb_array_elements_text(coalesce(payload->'ok','[]'::jsonb)) x);
+  for e in select * from jsonb_array_elements(coalesce(payload->'fail','[]'::jsonb)) loop
+    update public.sp_mail_outbox set tries = tries + 1, last_err = left(coalesce(e->>'err',''),300) where id = (e->>'id')::bigint;
+  end loop;
+  delete from public.sp_mail_outbox where sent_at < now() - interval '14 days';
+  return jsonb_build_object('ok', true);
+end $$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.save_user(jsonb)'::regprocedure);
+  d2 := replace(d, 'disabled = coalesce((payload->>''disabled'')::boolean, disabled)', 'disabled = coalesce((payload->>''disabled'')::boolean, disabled),
+          email = case when payload ? ''email'' then nullif(trim(payload->>''email''),'''') else email end');
+  if d2 = d then raise exception 'save_user pattern not found'; end if;
+  execute d2;
+  d := pg_get_functiondef('public.admin_list_users(jsonb)'::regprocedure);
+  d2 := replace(d, '''disabled'', disabled)', '''disabled'', disabled, ''mail'', coalesce(email,''''))');
+  if d2 = d then raise exception 'admin_list_users pattern not found'; end if;
+  execute d2;
+end $m$;
