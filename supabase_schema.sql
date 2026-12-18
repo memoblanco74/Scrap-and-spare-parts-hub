@@ -510,3 +510,60 @@ begin
   if d2 not like '%v_purpose text%' or d2 not like '%v_purpose not in%' or d2 not like '%(v_purpose = ''device'' and v_sn%' or d2 not like '%then coalesce(public._dl_model_of%' or d2 not like '%device_model, purpose)%' or d2 not like '%v_dm, v_purpose) returning%' or d2 not like '%Purpose: %' or d2 not like '%else '''' end;%' then raise exception 'create pattern'; end if;
   execute d2;
 end $m$;
+
+create or replace function public.sp_req_cards(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  r public.sp_requests;
+  v_free boolean;
+  v_we boolean;
+  v_n int;
+  v_brand boolean;
+  v_cards jsonb;
+  v_note text;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'spApprover', 'visible') then raise exception 'Permission denied'; end if;
+  select * into r from public.sp_requests where id = nullif(payload->>'id','')::bigint;
+  if not found then raise exception 'Request not found.'; end if;
+  v_free := lower(r.part_type) ~ '(screen|keyboard|frame|touchpad|hing)';
+  v_we := coalesce(r.reserved_for,'') ~* '\mwe\M';
+  select count(*) into v_n from public.spareparts s
+   where s.location = 'Smart Village Store' and s.quantity > 0 and s.type = r.part_type
+     and (r.part_brand = '' or coalesce(s.brand,'') = r.part_brand) and (r.part_model = '' or coalesce(s.model,'') = r.part_model)
+     and (v_free or ((coalesce(s.reserved_for,'') ~* '\mwe\M') = v_we))
+     and length(trim(coalesce(s.brand,''))) >= 2 and position(lower(trim(s.brand)) in lower(coalesce(r.device_model,''))) > 0;
+  v_brand := r.purpose = 'device' and coalesce(r.device_model,'') <> '' and v_n > 0;
+  select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'brand', coalesce(s.brand,''), 'model', coalesce(s.model,''), 'reservedFor', coalesce(s.reserved_for,''), 'quantity', s.quantity, 'date', s.date, 'purchaseOrder', coalesce(s.purchase_order,''), 'comment', coalesce(s.comment,''), 'locked', coalesce(s.use_locked,false)) order by s.date, s.id), '[]'::jsonb)
+    into v_cards
+    from public.spareparts s
+   where s.location = 'Smart Village Store' and s.quantity > 0 and s.type = r.part_type
+     and (r.part_brand = '' or coalesce(s.brand,'') = r.part_brand) and (r.part_model = '' or coalesce(s.model,'') = r.part_model)
+     and (v_free or ((coalesce(s.reserved_for,'') ~* '\mwe\M') = v_we))
+     and (not v_brand or (length(trim(coalesce(s.brand,''))) >= 2 and position(lower(trim(s.brand)) in lower(coalesce(r.device_model,''))) > 0));
+  v_note := case when v_free then 'All accounts (this type is not group-specific)' when v_we then 'WE cards only' else 'Non-group cards only (account is not WE)' end
+    || case when v_brand then ' · brand matches device model' when r.purpose = 'device' and coalesce(r.device_model,'') <> '' then ' · no card matches the device brand, brand filter not applied' when r.purpose <> 'device' then ' · requested brand/model' else '' end;
+  return jsonb_build_object('cards', v_cards, 'note', v_note);
+end $$;
+
+create or replace function public.sp_req_parts(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'spRequester', 'visible') then
+    raise exception 'Permission denied';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('type', t, 'brand', b, 'model', m, 'qty', q) order by t, b, m)
+    from (
+      select type t, coalesce(brand,'') b, coalesce(model,'') m, sum(quantity)::int q
+      from public.spareparts where location = 'Smart Village Store' and quantity > 0
+      group by 1,2,3
+    ) x
+  ), '[]'::jsonb);
+end $$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.sp_req_create(jsonb)'::regprocedure);
+  d2 := replace(d, 'if v_purpose <> ''device'' then v_sn := ''''; end if;', 'if v_purpose <> ''device'' then v_sn := ''''; if v_brand = '''' or v_model = '''' then raise exception ''Choose the brand and model.''; end if; end if;');
+  if d2 = d then raise exception 'create pattern'; end if;
+  execute d2;
+end $m$;

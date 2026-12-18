@@ -11939,7 +11939,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261219000957';
+var APP_VERSION='20261219002132';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12652,6 +12652,8 @@ function uniq(a){return Array.from(new Set(a.filter(function(x){return x&&String
 rh.innerHTML='<div class="spq"><div class="q-card"><h3><i class="fa-solid fa-paper-plane"></i> New Spare Part Request</h3>'
 +'<div class="q-grid">'
 +'<div class="q-f" style="grid-column:span 2"><label>Type (from Smart Village Store)</label><select id="sprPart"><option value="">Loading...</option></select></div>'
++'<div class="q-f" id="sprBrandBox" style="display:none"><label>Brand</label><select id="sprBrand"></select></div>'
++'<div class="q-f" id="sprModBox" style="display:none"><label>Model</label><select id="sprMod"></select></div>'
 +'<div class="q-f"><label>Quantity</label><input type="number" id="sprQty" min="1" step="1" value="1"></div>'
 +'<div class="q-f"><label>Site</label><input type="text" id="sprSite" list="sprSites" autocomplete="off"></div>'
 +'<div class="q-f"><label>Location</label><input type="text" id="sprLoc" list="sprLocs" autocomplete="off"></div>'
@@ -12671,8 +12673,8 @@ document.getElementById('sprAccs').innerHTML=uniq(ps.map(function(p){return p.re
 fillLocs()}
 function fillLocs(){var ps=(typeof allSpareParts!=='undefined'?allSpareParts:[])||[];var s=document.getElementById('sprSite').value.trim().toLowerCase();
 document.getElementById('sprLocs').innerHTML=uniq(ps.filter(function(p){return !s||String(p.site||'').toLowerCase()===s}).map(function(p){return p.location})).map(function(x){return '<option value="'+esc(x)+'">'}).join('')}
-async function loadParts(){var d=await rpc('sp_req_parts');RQ.parts=d||[];var sel=document.getElementById('sprPart'),cur=sel.value;
-sel.innerHTML='<option value="">Select type...</option>'+RQ.parts.map(function(p,i){return '<option value="'+i+'">'+esc(p.type)+'</option>'}).join('');
+async function loadParts(){var d=await rpc('sp_req_parts');RQ.parts=d||[];RQ.types=uniq(RQ.parts.map(function(p){return p.type}));var sel=document.getElementById('sprPart'),cur=sel.value;
+sel.innerHTML='<option value="">Select type...</option>'+RQ.types.map(function(p,i){return '<option value="'+i+'">'+esc(p)+'</option>'}).join('');
 if(cur&&sel.querySelector('option[value="'+cur+'"]'))sel.value=cur}
 async function loadMine(){var rows=await rpc('sp_req_list',{mode:'mine'});var tb=document.getElementById('sprMine');
 if(!rows||!rows.length){tb.innerHTML='<tr><td colspan="12" class="q-mut" style="text-align:center;padding:18px">No requests yet.</td></tr>';return}
@@ -12681,18 +12683,22 @@ async function refreshR(){if(RQ.busy)return;RQ.busy=true;try{fillLists();await P
 document.getElementById('sprSite').addEventListener('input',fillLocs);
 document.getElementById('sprRefresh').addEventListener('click',refreshR);
 function purp(){return document.getElementById('sprUpg').checked?'upgrade':document.getElementById('sprStk').checked?'stock':'device'}
-function syncPurp(src){var u=document.getElementById('sprUpg'),s=document.getElementById('sprStk'),sn=document.getElementById('sprSn'),m=document.getElementById('sprModel');if(src==='u'&&u.checked)s.checked=false;if(src==='s'&&s.checked)u.checked=false;var off=u.checked||s.checked;sn.disabled=off;if(off){sn.value='';m.value='';document.getElementById('sprHint').textContent=''}}
+function fillBrands(){var ti=document.getElementById('sprPart').value,bs=document.getElementById('sprBrand'),ms=document.getElementById('sprMod');var ty=ti===''?'':RQ.types[ti];var rows=RQ.parts.filter(function(p){return p.type===ty});var cb=bs.value;bs.innerHTML='<option value="">Select brand...</option>'+uniq(rows.map(function(p){return p.brand})).map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>'}).join('');if(cb&&bs.querySelector('option[value="'+cb+'"]'))bs.value=cb;fillMods()}
+function fillMods(){var ti=document.getElementById('sprPart').value,bv=document.getElementById('sprBrand').value,ms=document.getElementById('sprMod');var ty=ti===''?'':RQ.types[ti];var rows=RQ.parts.filter(function(p){return p.type===ty&&p.brand===bv});ms.innerHTML='<option value="">Select model...</option>'+uniq(rows.map(function(p){return p.model})).map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>'}).join('')}
+function showBM(){var on=purp()!=='device';document.getElementById('sprBrandBox').style.display=on?'':'none';document.getElementById('sprModBox').style.display=on?'':'none';if(on)fillBrands()}
+document.getElementById('sprPart').addEventListener('change',function(){if(purp()!=='device')fillBrands()});document.getElementById('sprBrand').addEventListener('change',fillMods);
+function syncPurp(src){var u=document.getElementById('sprUpg'),s=document.getElementById('sprStk'),sn=document.getElementById('sprSn'),m=document.getElementById('sprModel');if(src==='u'&&u.checked)s.checked=false;if(src==='s'&&s.checked)u.checked=false;var off=u.checked||s.checked;sn.disabled=off;if(off){sn.value='';m.value='';document.getElementById('sprHint').textContent=''}showBM()}
 document.getElementById('sprUpg').addEventListener('change',function(){syncPurp('u')});document.getElementById('sprStk').addEventListener('change',function(){syncPurp('s')});
 document.getElementById('sprSn').addEventListener('change',async function(){var sn=this.value.trim();var m=document.getElementById('sprModel'),h=document.getElementById('sprHint');if(!sn)return;
 try{var d=await rpc('sp_req_model',{serial:sn});if(d&&d.model){m.value=d.model;h.textContent=''}else{m.value='';h.textContent='Serial not found in the asset/warranty tables.'}}catch(e){err(e)}});
 document.getElementById('sprSubmit').addEventListener('click',async function(){var btn=this;var pi=document.getElementById('sprPart').value;var g=function(i){return document.getElementById(i).value.trim()};
-if(pi===''||!RQ.parts[pi])return showNotification('Select the type.','error');var p=RQ.parts[pi];var qty=parseInt(g('sprQty'),10);
+if(pi===''||!RQ.types[pi])return showNotification('Select the type.','error');var p={type:RQ.types[pi],brand:'',model:''};var qty=parseInt(g('sprQty'),10);
 if(!qty||qty<1)return showNotification('Quantity must be at least 1.','error');
-var pp=purp();if(!g('sprSite')||!g('sprLoc')||!g('sprAcc')||!g('sprInc'))return showNotification('Fill all fields.','error');if(pp==='device'&&!g('sprSn'))return showNotification('Enter the device serial, or choose Upgrade Plan or Stock.','error');
+var pp=purp();if(!g('sprSite')||!g('sprLoc')||!g('sprAcc')||!g('sprInc'))return showNotification('Fill all fields.','error');if(pp==='device'&&!g('sprSn'))return showNotification('Enter the device serial, or choose Upgrade Plan or Stock.','error');if(pp!=='device'){p.brand=document.getElementById('sprBrand').value;p.model=document.getElementById('sprMod').value;if(!p.brand||!p.model)return showNotification('Choose the brand and model you need.','error')}
 btn.disabled=true;try{var d=await rpc('sp_req_create',{type:p.type,brand:p.brand,model:p.model,qty:qty,site:g('sprSite'),location:g('sprLoc'),reservedFor:g('sprAcc'),incident:g('sprInc'),serial:pp==='device'?g('sprSn'):'',deviceModel:g('sprModel'),purpose:pp});
 showNotification(d&&d.approvers>0?'Request #'+d.id+' submitted. Approvers will be emailed.':'Request #'+d.id+' submitted, but no approver has an email yet — nobody was notified.',d&&d.approvers>0?'success':'info');
 logActivity('Spare Part Request','Request #'+d.id+' | '+[p.type,p.brand,p.model].filter(Boolean).join(' ')+' x'+qty+' | '+g('sprSite')+' / '+g('sprLoc')+' | Account: '+g('sprAcc')+' | Incident: '+g('sprInc')+' | '+(pp==='device'?'Serial: '+g('sprSn'):pp==='upgrade'?'Upgrade Plan':'Stock'));
-['sprQty','sprInc','sprSn','sprModel'].forEach(function(i){document.getElementById(i).value=i==='sprQty'?'1':''});document.getElementById('sprPart').value='';document.getElementById('sprHint').textContent='';document.getElementById('sprUpg').checked=false;document.getElementById('sprStk').checked=false;document.getElementById('sprSn').disabled=false;
+['sprQty','sprInc','sprSn','sprModel'].forEach(function(i){document.getElementById(i).value=i==='sprQty'?'1':''});document.getElementById('sprPart').value='';document.getElementById('sprHint').textContent='';document.getElementById('sprUpg').checked=false;document.getElementById('sprStk').checked=false;document.getElementById('sprSn').disabled=false;showBM();
 await loadMine()}catch(e){err(e)}finally{btn.disabled=false}});
 
 ah.innerHTML='<div class="spq"><div class="q-kpis" id="spaK"></div><div id="spaPanel"></div><div class="q-card"><div class="q-row" style="justify-content:space-between;margin-bottom:10px"><h3 style="margin:0">Requests</h3><div class="q-row"><input type="text" id="spaQ" placeholder="Search..." style="width:200px"><button class="q-btn" id="spaRefresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div></div>'
@@ -12713,14 +12719,14 @@ box.innerHTML='<div class="q-card"><h3>Request #'+r.id+' — '+esc(pname(r))+'</
 +'<div><small>Site / Location</small>'+esc(r.site+' / '+r.location)+'</div><div><small>Account</small>'+esc(r.reserved_for)+'</div><div><small>Incident</small>'+esc(r.incident)+'</div>'
 +(r.purpose==='device'?'<div><small>Device serial</small>'+esc(r.device_serial)+'</div><div><small>Device model</small>'+esc(r.device_model||'-')+'</div>':'<div><small>Purpose</small>'+(r.purpose==='upgrade'?'Upgrade Plan':'Stock')+'</div>')+'</div>'
 +'<div class="q-grid"><div class="q-f"><label>Approved quantity</label><input type="number" id="spaQty" min="1" max="'+r.qty_req+'" step="1" value="'+r.qty_req+'"></div>'
-+'<div class="q-f" style="grid-column:span 2"><label>Deduct from store card</label><select id="spaCard"><option value="">Loading...</option></select></div>'
++'<div class="q-f" style="grid-column:span 2"><label>Deduct from store card</label><select id="spaCard"><option value="">Loading...</option></select><span class="q-mut" id="spaNote"></span></div>'
 +'<div class="q-f"><label>Move Ticket #</label><input type="text" id="spaMv" autocomplete="off"></div>'
 +'<div class="q-f" style="grid-column:span 2"><label>Rejection reason (only for Reject)</label><input type="text" id="spaRsn" autocomplete="off"></div></div>'
 +'<div class="q-row" style="margin-top:12px"><button class="q-btn p" id="spaOk"><i class="fa-solid fa-check"></i> Approve</button><button class="q-btn d" id="spaNo"><i class="fa-solid fa-xmark"></i> Reject</button><button class="q-btn" id="spaX">Close</button></div></div>';
 loadCards(r.id)}
-async function loadCards(id){try{var c=await rpc('sp_req_cards',{id:id});if(AP.sel!==id)return;AP.cards=c||[];var s=document.getElementById('spaCard');if(!s)return;
+async function loadCards(id){try{var res=await rpc('sp_req_cards',{id:id});if(AP.sel!==id)return;AP.cards=(res&&res.cards)||[];var s=document.getElementById('spaCard');if(!s)return;var nt=document.getElementById('spaNote');if(nt)nt.textContent=(res&&res.note)||'';
 if(!AP.cards.length){s.innerHTML='<option value="">No store card has stock for this part</option>';return}
-s.innerHTML=AP.cards.map(function(x){return '<option value="'+x.id+'">Card #'+x.id+(x.brand||x.model?' — '+esc([x.brand,x.model].filter(Boolean).join(' ')):'')+' — qty '+x.quantity+(x.date?' — '+esc(String(x.date).slice(0,10)):'')+(x.purchaseOrder?' — PO '+esc(x.purchaseOrder):'')+(x.locked?' — LOCKED':'')+'</option>'}).join('')}catch(e){err(e)}}
+s.innerHTML=AP.cards.map(function(x){return '<option value="'+x.id+'">Card #'+x.id+(x.brand||x.model?' — '+esc([x.brand,x.model].filter(Boolean).join(' ')):'')+(x.reservedFor?' — '+esc(x.reservedFor):'')+' — qty '+x.quantity+(x.date?' — '+esc(String(x.date).slice(0,10)):'')+(x.purchaseOrder?' — PO '+esc(x.purchaseOrder):'')+(x.locked?' — LOCKED':'')+'</option>'}).join('')}catch(e){err(e)}}
 async function loadA(){if(AP.busy)return;AP.busy=true;try{AP.rows=await rpc('sp_req_list',{mode:'all'})||[];AP.last=Date.now();renderK();renderT();renderPanel()}catch(e){err(e)}finally{AP.busy=false}}
 document.getElementById('spaRefresh').addEventListener('click',loadA);
 document.getElementById('spaQ').addEventListener('input',function(){AP.q=this.value.trim();renderT()});
