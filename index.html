@@ -11939,7 +11939,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261218233025';
+var APP_VERSION='20261218235054';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12650,7 +12650,7 @@ function uniq(a){return Array.from(new Set(a.filter(function(x){return x&&String
 
 rh.innerHTML='<div class="spq"><div class="q-card"><h3><i class="fa-solid fa-paper-plane"></i> New Spare Part Request</h3>'
 +'<div class="q-grid">'
-+'<div class="q-f" style="grid-column:span 2"><label>Part (from Smart Village Store)</label><select id="sprPart"><option value="">Loading...</option></select></div>'
++'<div class="q-f" style="grid-column:span 2"><label>Type (from Smart Village Store)</label><select id="sprPart"><option value="">Loading...</option></select></div>'
 +'<div class="q-f"><label>Quantity</label><input type="number" id="sprQty" min="1" step="1" value="1"></div>'
 +'<div class="q-f"><label>Site</label><input type="text" id="sprSite" list="sprSites" autocomplete="off"></div>'
 +'<div class="q-f"><label>Location</label><input type="text" id="sprLoc" list="sprLocs" autocomplete="off"></div>'
@@ -12670,7 +12670,7 @@ fillLocs()}
 function fillLocs(){var ps=(typeof allSpareParts!=='undefined'?allSpareParts:[])||[];var s=document.getElementById('sprSite').value.trim().toLowerCase();
 document.getElementById('sprLocs').innerHTML=uniq(ps.filter(function(p){return !s||String(p.site||'').toLowerCase()===s}).map(function(p){return p.location})).map(function(x){return '<option value="'+esc(x)+'">'}).join('')}
 async function loadParts(){var d=await rpc('sp_req_parts');RQ.parts=d||[];var sel=document.getElementById('sprPart'),cur=sel.value;
-sel.innerHTML='<option value="">Select part...</option>'+RQ.parts.map(function(p,i){return '<option value="'+i+'">'+esc([p.type,p.brand,p.model].filter(Boolean).join(' '))+' — available '+p.qty+'</option>'}).join('');
+sel.innerHTML='<option value="">Select type...</option>'+RQ.parts.map(function(p,i){return '<option value="'+i+'">'+esc([p.type,p.brand,p.model].filter(Boolean).join(' '))+' — available '+p.qty+'</option>'}).join('');
 if(cur&&sel.querySelector('option[value="'+cur+'"]'))sel.value=cur}
 async function loadMine(){var rows=await rpc('sp_req_list',{mode:'mine'});var tb=document.getElementById('sprMine');
 if(!rows||!rows.length){tb.innerHTML='<tr><td colspan="12" class="q-mut" style="text-align:center;padding:18px">No requests yet.</td></tr>';return}
@@ -12681,7 +12681,7 @@ document.getElementById('sprRefresh').addEventListener('click',refreshR);
 document.getElementById('sprSn').addEventListener('change',async function(){var sn=this.value.trim();var m=document.getElementById('sprModel'),h=document.getElementById('sprHint');if(!sn)return;
 try{var d=await rpc('sp_req_model',{serial:sn});if(d&&d.model){m.value=d.model;h.textContent=''}else{h.textContent='Serial not found in asset/warranty tables — type the model manually.'}}catch(e){err(e)}});
 document.getElementById('sprSubmit').addEventListener('click',async function(){var btn=this;var pi=document.getElementById('sprPart').value;var g=function(i){return document.getElementById(i).value.trim()};
-if(pi===''||!RQ.parts[pi])return showNotification('Select the part.','error');var p=RQ.parts[pi];var qty=parseInt(g('sprQty'),10);
+if(pi===''||!RQ.parts[pi])return showNotification('Select the type.','error');var p=RQ.parts[pi];var qty=parseInt(g('sprQty'),10);
 if(!qty||qty<1)return showNotification('Quantity must be at least 1.','error');
 if(!g('sprSite')||!g('sprLoc')||!g('sprAcc')||!g('sprInc')||!g('sprSn'))return showNotification('Fill all fields.','error');
 btn.disabled=true;try{var d=await rpc('sp_req_create',{type:p.type,brand:p.brand,model:p.model,qty:qty,site:g('sprSite'),location:g('sprLoc'),reservedFor:g('sprAcc'),incident:g('sprInc'),serial:g('sprSn'),deviceModel:g('sprModel')});
