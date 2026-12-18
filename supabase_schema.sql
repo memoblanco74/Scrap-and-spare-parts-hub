@@ -489,3 +489,24 @@ begin
   if d2 = d then raise exception 'decide pattern'; end if;
   execute d2;
 end $m$;
+
+alter table public.sp_requests add column if not exists purpose text not null default 'device';
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.sp_req_create(jsonb)'::regprocedure);
+  d2 := d;
+  d2 := replace(d2, 'v_dm text;', 'v_dm text;
+  v_purpose text := coalesce(nullif(trim(payload->>''purpose''),''''),''device'');');
+  d2 := replace(d2, 'if v_qty is null or v_qty < 1 then raise exception ''Quantity must be at least 1.''; end if;', 'if v_purpose not in (''device'',''upgrade'',''stock'') then raise exception ''Choose a device serial, Upgrade Plan or Stock.''; end if;
+  if v_purpose <> ''device'' then v_sn := ''''; end if;
+  if v_qty is null or v_qty < 1 then raise exception ''Quantity must be at least 1.''; end if;');
+  d2 := replace(d2, 'or v_inc = '''' or v_sn = '''' then', 'or v_inc = '''' or (v_purpose = ''device'' and v_sn = '''') then');
+  d2 := replace(d2, 'v_dm := coalesce(public._dl_model_of(v_sn), nullif(trim(coalesce(payload->>''deviceModel'','''')),''''), '''');', 'v_dm := case when v_purpose = ''device'' then coalesce(public._dl_model_of(v_sn), nullif(trim(coalesce(payload->>''deviceModel'','''')),''''), '''') else '''' end;');
+  d2 := replace(d2, 'device_serial, device_model)', 'device_serial, device_model, purpose)');
+  d2 := replace(d2, 'v_sn, v_dm) returning id', 'v_sn, v_dm, v_purpose) returning id');
+  d2 := replace(d2, '|| ''Device serial: '' || v_sn || E''\n''', '|| case when v_purpose = ''device'' then ''Device serial: '' || v_sn else ''Purpose: '' || case v_purpose when ''upgrade'' then ''Upgrade Plan'' else ''Stock'' end end || E''\n''');
+  d2 := replace(d2, '|| ''Device model: '' || coalesce(nullif(v_dm,''''),''-'') || E''\n'';', '|| case when v_purpose = ''device'' then ''Device model: '' || coalesce(nullif(v_dm,''''),''-'') || E''\n'' else '''' end;');
+  if d2 not like '%v_purpose text%' or d2 not like '%v_purpose not in%' or d2 not like '%(v_purpose = ''device'' and v_sn%' or d2 not like '%then coalesce(public._dl_model_of%' or d2 not like '%device_model, purpose)%' or d2 not like '%v_dm, v_purpose) returning%' or d2 not like '%Purpose: %' or d2 not like '%else '''' end;%' then raise exception 'create pattern'; end if;
+  execute d2;
+end $m$;
