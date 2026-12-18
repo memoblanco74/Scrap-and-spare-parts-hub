@@ -4519,8 +4519,6 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <button class="tab-button" data-tab="data-management" data-permission="dataManagement_visible" style="display: none;"><i class="fa-solid fa-database tb-ico"></i><span class="tb-txt">Data Management</span></button>
         <button class="tab-button" data-tab="add-edit-laptop" data-permission="addEditLaptop_visible" style="display: none;"><i class="fa-solid fa-laptop-medical tb-ico"></i><span class="tb-txt">Add/Edit Laptop</span></button>
         <button class="tab-button" data-tab="spare-parts" data-permission="spareParts_visible" style="display: none;"><i class="fa-solid fa-microchip tb-ico"></i><span class="tb-txt">Spare Parts</span></button>
-        <button class="tab-button" data-tab="sp-requester" data-permission="spRequester_visible" style="display: none;"><i class="fa-solid fa-paper-plane tb-ico"></i><span class="tb-txt">Part Requests</span></button>
-        <button class="tab-button" data-tab="sp-approver" data-permission="spApprover_visible" style="display: none;"><i class="fa-solid fa-clipboard-check tb-ico"></i><span class="tb-txt">Part Approvals</span></button>
         <button class="tab-button" data-tab="maintenance-centre" data-permission="maintenanceCentre_visible" style="display: none;"><i class="fa-solid fa-screwdriver-wrench tb-ico"></i><span class="tb-txt">Maintenance Centre</span></button>
         <button class="tab-button" data-tab="incidents" data-permission="incidents_visible"><i class="fa-solid fa-triangle-exclamation tb-ico"></i><span class="tb-txt">Create Incident</span></button>
         <button class="tab-button" data-tab="it-workspace" data-permission="itWorkspace_visible" style="display: none;"><i class="fa-solid fa-briefcase tb-ico"></i><span class="tb-txt">IT Workspace</span></button>
@@ -4850,7 +4848,11 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
         <div class="nested-tab-buttons"><span class="tab-pill"></span>
           <button class="nested-tab-button active" data-nested-tab="inventory"><i class="fa-solid fa-boxes-stacked tb-ico"></i><span class="tb-txt">Inventory</span></button>
           <button class="nested-tab-button" data-nested-tab="summary"><i class="fa-solid fa-chart-bar tb-ico"></i><span class="tb-txt">Summary</span></button>
+          <button class="nested-tab-button" data-nested-tab="sp-requester" data-permission="spRequester_visible" style="display: none;"><i class="fa-solid fa-paper-plane tb-ico"></i><span class="tb-txt">Part Requests</span></button>
+          <button class="nested-tab-button" data-nested-tab="sp-approver" data-permission="spApprover_visible" style="display: none;"><i class="fa-solid fa-clipboard-check tb-ico"></i><span class="tb-txt">Part Approvals</span></button>
         </div>
+        <div id="nested-sp-requester" class="nested-tab-content"></div>
+        <div id="nested-sp-approver" class="nested-tab-content"></div>
         <div id="nested-inventory" class="nested-tab-content active">
           <div class="search-export-section sp-search-section">
             <div class="search-and-buttons-wrapper">
@@ -5172,8 +5174,6 @@ button.pa-user-chip:hover i{opacity:1;color:#ef4444}
       </div>
       <div id="upgrade-tracker" class="tab-content"></div>
       <div id="upgrade-tracker-manual" class="tab-content"></div>
-      <div id="sp-requester" class="tab-content"></div>
-      <div id="sp-approver" class="tab-content"></div>
       <div id="it-workspace" class="tab-content">
         <div class="it-ws-container">
           <div class="it-ws-grid">
@@ -11939,7 +11939,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261218235826';
+var APP_VERSION='20261218235952';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12618,7 +12618,7 @@ if(sc){e.preventDefault();sc.scrollBy({top:(k==='ArrowDown'?1:-1)*70,behavior:'s
 },true)
 })();
 (function(){
-var rh=document.getElementById('sp-requester'),ah=document.getElementById('sp-approver');if(!rh||!ah)return;
+var rh=document.getElementById('nested-sp-requester'),ah=document.getElementById('nested-sp-approver');if(!rh||!ah)return;
 var st=document.createElement('style');
 st.textContent='.spq{max-width:1200px;margin:0 auto;padding:4px 0}'
 +'.spq .q-card{background:var(--secondary-bg-color);border:1px solid var(--border-color);border-radius:12px;padding:14px;margin-bottom:14px}'
