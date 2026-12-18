@@ -109,10 +109,22 @@ function slotFor_(s, tm, now, windowMin) {
   return (pre ? 'next:' : '') + now.date + ' ' + tm;
 }
 
+function sendOutbox_() {
+  var rows = rpc_('sp_mail_pull', {});
+  if (!rows || !rows.length) return;
+  var ok = [], fail = [];
+  rows.forEach(function (r) {
+    try { MailApp.sendEmail(r.to, r.subject, r.body); ok.push(r.id); }
+    catch (e) { fail.push({ id: r.id, err: String(e && e.message ? e.message : e) }); }
+  });
+  rpc_('sp_mail_done', { ok: ok, fail: fail });
+}
+
 function autoReportsTick() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return;
   var started = Date.now();
+  try { sendOutbox_(); } catch (e) {}
   try {
     var props = PropertiesService.getScriptProperties();
     var cache = null;
