@@ -11939,7 +11939,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261219141723';
+var APP_VERSION='20261219153641';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12761,6 +12761,20 @@ init();
 document.addEventListener('click',function(e){if(restoring)return;if(!e.target.closest('.tab-button,.nested-tab-button'))return;setTimeout(function(){var s=sig();if(!s||s===last)return;last=s;history.pushState({nav:1,sig:s},'')},60)},true);
 function restore(s){var p=s.split('|'),id=p[0],ns=p[1]?p[1].split(','):[];restoring=true;try{var c=document.getElementById(id);if(c&&!c.classList.contains('active')){var b=document.querySelector('.tab-button[data-tab="'+id+'"]');if(b)b.click()}c=document.getElementById(id);if(c)ns.forEach(function(k){var nb=c.querySelector('.nested-tab-button[data-nested-tab="'+k+'"]');if(nb&&!nb.classList.contains('active'))nb.click()})}catch(x){}last=s;setTimeout(function(){restoring=false},120)}
 window.addEventListener('popstate',function(e){var st=e.state;if(!st||!st.nav)return;restore(st.sig)});
+})();
+(function(){
+var open=[],ignore=0,popClosed=new WeakSet(),seen=new WeakSet();
+function isOpen(o){return o.style.display==='flex'&&!o.classList.contains('closing')&&o.isConnected}
+function curSig(){return history.state&&history.state.sig||null}
+function opened(o){if(open.indexOf(o)>-1)return;open.push(o);history.pushState({nav:1,sig:curSig(),modal:1},'')}
+function closed(o){var i=open.indexOf(o);if(i<0)return;open.splice(i,1);if(popClosed.has(o)){popClosed.delete(o);return}if(history.state&&history.state.modal){ignore++;history.back()}}
+function check(o){if(isOpen(o))opened(o);else closed(o)}
+var mo=new MutationObserver(function(ms){ms.forEach(function(m){check(m.target)})});
+function watch(o){if(seen.has(o))return;seen.add(o);mo.observe(o,{attributes:true,attributeFilter:['style','class']});if(isOpen(o))opened(o)}
+function scan(root){if(root.nodeType!==1)return;if(root.classList&&root.classList.contains('modal-overlay'))watch(root);root.querySelectorAll&&root.querySelectorAll('.modal-overlay').forEach(watch)}
+scan(document.body);
+new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(scan);m.removedNodes.forEach(function(n){if(n.nodeType!==1)return;var l=[];if(n.classList&&n.classList.contains('modal-overlay'))l.push(n);n.querySelectorAll&&n.querySelectorAll('.modal-overlay').forEach(function(x){l.push(x)});l.forEach(function(x){if(open.indexOf(x)>-1)closed(x)})})})}).observe(document.body,{childList:true,subtree:true});
+window.addEventListener('popstate',function(){if(ignore>0){ignore--;return}if(!open.length)return;var o=open[open.length-1];popClosed.add(o);if(typeof hideModal==='function')hideModal(o);else{o.style.display='none'}})
 })();
 (function(){
 var host=document.getElementById('upgrade-tracker-manual');if(!host)return;
