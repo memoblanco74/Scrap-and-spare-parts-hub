@@ -581,3 +581,138 @@ begin
   if d2 = d then raise exception 'create pattern'; end if;
   execute d2;
 end $m$;
+
+alter table public.sp_mail_outbox add column if not exists claimed_at timestamptz;
+
+create table if not exists public.sp_mail_config (
+  id int primary key default 1 check (id = 1),
+  webhook_url text
+);
+insert into public.sp_mail_config (id) values (1) on conflict do nothing;
+alter table public.sp_mail_config enable row level security;
+
+create or replace function public._sp_kick() returns void language plpgsql security definer set search_path to 'public' as $$
+declare u text;
+begin
+  select webhook_url into u from public.sp_mail_config where id = 1;
+  if coalesce(u,'') = '' then return; end if;
+  perform net.http_post(url := u, headers := jsonb_build_object('Content-Type','application/json'), body := '{}'::jsonb);
+exception when others then null;
+end $$;
+
+create or replace function public._sp_notify_approvers(p_subject text, p_body text, p_skip text) returns void language plpgsql security definer set search_path to 'public' as $$
+declare m text;
+begin
+  for m in select * from public._sp_approver_mails() loop
+    if lower(m) <> lower(coalesce(trim(p_skip),'')) then perform public._sp_mail(m, p_subject, p_body); end if;
+  end loop;
+end $$;
+
+create or replace function public.sp_mail_pull(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare v jsonb;
+begin
+  if not public._dl_auto_agent_ok(payload) then raise exception 'Permission denied'; end if;
+  with c as (
+    select id from public.sp_mail_outbox
+    where sent_at is null and tries < 5 and (claimed_at is null or claimed_at < now() - interval '2 minutes')
+    order by id limit 20 for update skip locked
+  ), u as (
+    update public.sp_mail_outbox o set claimed_at = now() from c where o.id = c.id
+    returning o.id, o.to_email, o.subject, o.body
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'to', to_email, 'subject', subject, 'body', body) order by id), '[]'::jsonb) into v from u;
+  return v;
+end $$;
+
+create or replace function public.sp_mail_done(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare e jsonb;
+begin
+  if not public._dl_auto_agent_ok(payload) then raise exception 'Permission denied'; end if;
+  update public.sp_mail_outbox set sent_at = now(), tries = tries + 1, last_err = null
+    where id in (select (x)::bigint from jsonb_array_elements_text(coalesce(payload->'ok','[]'::jsonb)) x);
+  for e in select * from jsonb_array_elements(coalesce(payload->'fail','[]'::jsonb)) loop
+    update public.sp_mail_outbox set tries = tries + 1, claimed_at = null, last_err = left(coalesce(e->>'err',''),300) where id = (e->>'id')::bigint;
+  end loop;
+  delete from public.sp_mail_outbox where sent_at < now() - interval '14 days';
+  return jsonb_build_object('ok', true);
+end $$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.sp_req_create(jsonb)'::regprocedure);
+  d2 := replace(d, '  for m in select * from public._sp_approver_mails() loop
+    perform public._sp_mail(m, v_subj, v_body);
+  end loop;', '  perform public._sp_notify_approvers(v_subj, v_body, (select email from public.users where username = v_u));
+  perform public._sp_mail((select email from public.users where username = v_u), ''[Spare Parts] Request #'' || v_id || '' submitted'', ''Your spare part request was submitted and is waiting for approval.'' || E''\n\n'' || substr(v_body, position(E''Request #:'' in v_body)));
+  perform public._sp_kick();');
+  if d2 = d then raise exception 'create pattern'; end if;
+  execute d2;
+end $m$;
+
+create or replace function public.sp_req_decide(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_u text := payload->>'username';
+  v_act text := payload->>'action';
+  r public.sp_requests;
+  c public.spareparts;
+  v_qty int := nullif(payload->>'qty','')::int;
+  v_card bigint := nullif(payload->>'cardId','')::bigint;
+  v_mv text := trim(coalesce(payload->>'moveTicket',''));
+  v_reason text := trim(coalesce(payload->>'reason',''));
+  v_res jsonb;
+  v_to text;
+  v_part text;
+  v_info text;
+  v_subj text;
+  v_body text;
+begin
+  if not public._user_has_perm(v_u, payload->>'password', 'spApprover', 'canApprove') then raise exception 'Permission denied'; end if;
+  select * into r from public.sp_requests where id = nullif(payload->>'id','')::bigint for update;
+  if not found then raise exception 'Request not found.'; end if;
+  if r.status <> 'pending' then raise exception 'This request was already %.', r.status; end if;
+  v_part := trim(r.part_type || ' ' || r.part_brand || ' ' || r.part_model);
+  select email into v_to from public.users where username = r.requester;
+  v_info := 'Request #: ' || r.id || E'\n'
+    || 'Requested by: ' || public._sp_name(r.requester) || ' (' || r.requester || ')' || E'\n'
+    || 'Part: ' || v_part || E'\n'
+    || 'Site / Location: ' || r.site || ' / ' || r.location || E'\n'
+    || 'Account: ' || r.reserved_for || E'\n'
+    || 'Incident: ' || r.incident || E'\n'
+    || case when r.purpose = 'device' then 'Device serial: ' || r.device_serial || E'\n' || 'Device model: ' || coalesce(nullif(r.device_model,''),'-') || E'\n' else 'Purpose: ' || case r.purpose when 'upgrade' then 'Upgrade Plan' else 'Stock' end || E'\n' end
+    || 'Requested quantity: ' || r.qty_req || E'\n';
+
+  if v_act = 'reject' then
+    if v_reason = '' then raise exception 'Please write the rejection reason.'; end if;
+    update public.sp_requests set status = 'rejected', approver = v_u, reject_reason = v_reason, decided_at = now() where id = r.id;
+    v_subj := '[Spare Parts] Request #' || r.id || ' rejected';
+    v_body := v_info || 'Rejected by: ' || public._sp_name(v_u) || E'\n' || 'Reason: ' || v_reason || E'\n';
+    perform public._sp_mail(v_to, v_subj, 'Your spare part request was rejected.' || E'\n\n' || v_body);
+    perform public._sp_notify_approvers(v_subj, 'A spare part request was rejected.' || E'\n\n' || v_body, v_to);
+    perform public._sp_kick();
+    return jsonb_build_object('ok', true, 'status', 'rejected', 'mailed', coalesce(trim(v_to),'') <> '');
+  elsif v_act = 'approve' then
+    if v_qty is null or v_qty < 1 then raise exception 'Approved quantity must be at least 1.'; end if;
+    if v_qty > r.qty_req then raise exception 'Approved quantity cannot exceed the requested quantity (%).', r.qty_req; end if;
+    if v_card is null then raise exception 'Choose the store card to deduct from.'; end if;
+    if v_mv = '' then raise exception 'Move ticket number is required.'; end if;
+    select * into c from public.spareparts where id = v_card for update;
+    if not found or c.location <> 'Smart Village Store' then raise exception 'The chosen card is not a Smart Village Store card.'; end if;
+    if c.type <> r.part_type or (r.part_brand <> '' and coalesce(c.brand,'') <> r.part_brand) or (r.part_model <> '' and coalesce(c.model,'') <> r.part_model) then raise exception 'The chosen card does not match the requested part.'; end if;
+    perform public._part_lock_guard('single', jsonb_build_object('partId', v_card, 'username', v_u, 'password', payload->>'password'));
+    v_res := public.deduct_part_transaction_core(jsonb_build_object(
+      'mode','storeTransfer','partId',v_card,'quantity',v_qty,'type',c.type,'brand',c.brand,'model',c.model,'category',c.category,
+      'site',r.site,'location',r.location,'reservedFor',r.reserved_for,'incident',v_mv,'purchaseOrder',coalesce(c.purchase_order,''),
+      'date',to_char((now() at time zone 'Africa/Cairo')::date,'YYYY-MM-DD'),'account',v_u));
+    update public.sp_requests set status = 'approved', approver = v_u, qty_appr = v_qty, move_ticket = v_mv, card_id = v_card,
+      new_card_id = nullif(v_res->>'newCardId','')::bigint, decided_at = now() where id = r.id;
+    v_subj := '[Spare Parts] Request #' || r.id || ' approved';
+    v_body := v_info || 'Approved quantity: ' || v_qty || E'\n' || 'New card number: ' || coalesce(v_res->>'newCardId','-') || E'\n'
+      || 'Deducted from store card: ' || v_card || E'\n' || 'Move ticket: ' || v_mv || E'\n' || 'Approved by: ' || public._sp_name(v_u) || E'\n';
+    perform public._sp_mail(v_to, v_subj, 'Your spare part request was approved.' || E'\n\n' || v_body);
+    perform public._sp_notify_approvers(v_subj, 'A spare part request was approved.' || E'\n\n' || v_body, v_to);
+    perform public._sp_kick();
+    return jsonb_build_object('ok', true, 'status', 'approved', 'newCardId', v_res->>'newCardId', 'mailed', coalesce(trim(v_to),'') <> '');
+  end if;
+  raise exception 'Unknown action.';
+end $$;

@@ -120,11 +120,23 @@ function sendOutbox_() {
   rpc_('sp_mail_done', { ok: ok, fail: fail });
 }
 
+function runOutbox_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return ContentService.createTextOutput('busy');
+  try { sendOutbox_(); return ContentService.createTextOutput('ok'); }
+  catch (err) { return ContentService.createTextOutput('error'); }
+  finally { lock.releaseLock(); }
+}
+
+function doPost(e) { return runOutbox_(); }
+
+function doGet(e) { return runOutbox_(); }
+
 function autoReportsTick() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return;
   var started = Date.now();
-  try { sendOutbox_(); } catch (e) {}
+  try { runOutbox_(); } catch (e) {}
   try {
     var props = PropertiesService.getScriptProperties();
     var cache = null;
