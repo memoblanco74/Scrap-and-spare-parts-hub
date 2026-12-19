@@ -567,3 +567,17 @@ begin
   if d2 = d then raise exception 'create pattern'; end if;
   execute d2;
 end $m$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.sp_req_parts(jsonb)'::regprocedure);
+  d2 := replace(d, 'where location = ''Smart Village Store'' and quantity > 0', 'where location = ''Smart Village Store'' and quantity > 0 and lower(type) !~ ''(screen|keyboard|frame|touchpad|hing)''');
+  if d2 = d then raise exception 'parts pattern'; end if;
+  execute d2;
+  d := pg_get_functiondef('public.sp_req_create(jsonb)'::regprocedure);
+  d2 := replace(d, 'if v_stock <= 0 then', 'if lower(v_type) ~ ''(screen|keyboard|frame|touchpad|hing)'' then raise exception ''This type cannot be requested.''; end if;
+  if v_stock <= 0 then');
+  if d2 = d then raise exception 'create pattern'; end if;
+  execute d2;
+end $m$;
