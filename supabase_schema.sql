@@ -730,3 +730,15 @@ begin
   if d2 = d or d2 not like '%''other'', (not v_free%' or d2 not like '%otherLabel%' then raise exception 'patch pattern'; end if;
   execute d2;
 end $m$;
+
+create or replace function public.sp_req_delete(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare r public.sp_requests; v_u text := payload->>'username';
+begin
+  if not public._user_has_perm(v_u, payload->>'password', 'spRequester', 'visible') then raise exception 'Permission denied'; end if;
+  select * into r from public.sp_requests where id = nullif(payload->>'id','')::bigint for update;
+  if not found then raise exception 'Request not found.'; end if;
+  if r.requester <> v_u then raise exception 'You can delete only your own requests.'; end if;
+  if r.status = 'approved' then raise exception 'An approved request cannot be deleted.'; end if;
+  delete from public.sp_requests where id = r.id;
+  return jsonb_build_object('ok', true, 'id', r.id, 'status', r.status);
+end $$;
