@@ -716,3 +716,17 @@ begin
   end if;
   raise exception 'Unknown action.';
 end $$;
+
+do $m$
+declare d text; d2 text; k text;
+begin
+  d := pg_get_functiondef('public.sp_req_cards(jsonb)'::regprocedure);
+  k := '     and (v_free or ((coalesce(s.reserved_for,'''') ~* ''\mwe\M'') = v_we))
+     and (not v_brand';
+  if position(k in d) = 0 then raise exception 'main pattern'; end if;
+  d2 := replace(d, k, '     and (not v_brand');
+  d2 := replace(d2, '''locked'', coalesce(s.use_locked,false)) order by s.date, s.id)', '''locked'', coalesce(s.use_locked,false), ''other'', (not v_free and ((coalesce(s.reserved_for,'''') ~* ''\mwe\M'') <> v_we))) order by (not v_free and ((coalesce(s.reserved_for,'''') ~* ''\mwe\M'') <> v_we)), s.date, s.id)');
+  d2 := replace(d2, 'return jsonb_build_object(''cards'', v_cards, ''note'', v_note);', 'return jsonb_build_object(''cards'', v_cards, ''note'', v_note, ''otherLabel'', case when v_free then '''' when v_we then ''Non-group'' else ''WE'' end);');
+  if d2 = d or d2 not like '%''other'', (not v_free%' or d2 not like '%otherLabel%' then raise exception 'patch pattern'; end if;
+  execute d2;
+end $m$;
