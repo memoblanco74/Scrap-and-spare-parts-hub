@@ -863,3 +863,66 @@ begin
   end loop;
   return jsonb_build_object('ok', true, 'n', n);
 end $f$;
+
+
+-- Naming Check v4: device type fallback from model keywords when serial is not in the warranty/laptops tables
+create or replace function public.dl_naming_check(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v jsonb; tot int; chk int; lb record; hid int; v_lap text := '(probook|elitebook|thinkpad|latitude|notebook|zbook|pavilion|inspiron|vostro|ideapad|spectre|envy|\m(240|245|246|250|255|256)\s*g[0-9])'; v_cpu text := '(prodesk|elitedesk|optiplex|thinkcentre|esprimo|compaq\s*(elite|pro|6|8)|\m(mt|sff|usff|tower|microtower|desktop)\M|\m290\s*g[0-9]|400\s*4g\s*3mt|\mm019\M)';
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewNaming') then
+    raise exception 'Permission denied';
+  end if;
+  select id, created_at, file_name into lb from dl_batches where dataset = 'main' and active order by created_at desc limit 1;
+  if lb.id is null then
+    return jsonb_build_object('total', 0, 'checked', 0, 'hiddenCount', 0, 'rows', '[]'::jsonb, 'hidden', '[]'::jsonb, 'lastScan', null);
+  end if;
+  select count(*) into tot from dl_main dm where dm.batch_id = lb.id;
+  create temporary table if not exists _nm_ty (sl text primary key, item text, src text) on commit drop;
+  truncate _nm_ty;
+  insert into _nm_ty
+    select lower(trim(s)), min(w.item), 'serial' from data w, unnest(string_to_array(w.serial_number,'/')) s
+    where w.item in ('Laptop','CPU') and trim(s) <> '' group by 1 having count(distinct w.item) = 1;
+  insert into _nm_ty
+    select lower(trim(l.serial_number)), 'Laptop', 'serial' from laptops l
+    where coalesce(trim(l.serial_number),'') <> '' on conflict (sl) do nothing;
+  create temporary table if not exists _nm_m (sl text primary key, model text) on commit drop;
+  truncate _nm_m;
+  insert into _nm_m
+    select x.sl, coalesce(m1.model, m2.model) from (
+      select distinct dm.serial_lc sl from dl_main dm left join _nm_ty t on t.sl = dm.serial_lc
+      where dm.batch_id = lb.id and t.sl is null and coalesce(dm.serial_lc,'') <> ''
+    ) x
+    left join (select lower(trim(s)) sl, min(nullif(trim(w.asset_description),'')) model from data w, unnest(string_to_array(w.serial_number,'/')) s group by 1) m1 on m1.sl = x.sl
+    left join (select lower(trim(a.serial_number)) sl, min(nullif(trim(coalesce(a.brand,'')||' '||coalesce(a.model,'')),'')) model from assets a group by 1) m2 on m2.sl = x.sl
+    where coalesce(m1.model, m2.model) is not null;
+  insert into _nm_ty
+    select sl, case when model ~* v_lap and model !~* v_cpu then 'Laptop' when model ~* v_cpu and model !~* v_lap then 'CPU' end, 'model'
+    from _nm_m where (model ~* v_lap) <> (model ~* v_cpu)
+    on conflict (sl) do nothing;
+  select count(*) into chk from dl_main dm
+    where dm.batch_id = lb.id and dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'admin|xceed';
+  create temporary table if not exists _nm_bad (name text, usr text, display_name text, serial text, ou text, scan_date timestamp, dtype text, dtype_src text, expected text, issue text, dev_key text, name_lc text) on commit drop;
+  truncate _nm_bad;
+  insert into _nm_bad
+    select q.name, q.usr, q.display_name, q.serial, q.ou, q.scan_date, q.dtype, q.src,
+      case q.dtype when 'Laptop' then 'L' when 'CPU' then 'D' else upper(split_part(q.name,'-',1)) end || '-' || upper(trim(q.usr)) || '-' || split_part(q.name,'-',3),
+      case when q.user_bad and q.type_bad then 'User + Type' when q.user_bad then 'User' else 'Type' end,
+      coalesce(nullif(q.serial_lc,''), q.name_lc), q.name_lc
+    from (
+      select dm.name, dm.name_lc, dm.serial_lc, dm.usr, dm.display_name, dm.serial, dm.ou, dm.scan_date, t.item as dtype, t.src,
+        upper(split_part(dm.name,'-',2)) <> upper(trim(dm.usr)) as user_bad,
+        (t.item = 'Laptop' and upper(split_part(dm.name,'-',1)) <> 'L') or (t.item = 'CPU' and upper(split_part(dm.name,'-',1)) <> 'D') as type_bad
+      from dl_main dm
+      left join _nm_ty t on t.sl = dm.serial_lc
+      where dm.batch_id = lb.id and dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'admin|xceed'
+    ) q
+    where q.user_bad or q.type_bad;
+  select count(*) into hid from _nm_bad b join dl_naming_hidden h on h.dev_key = b.dev_key and h.name_lc = b.name_lc;
+  select coalesce(jsonb_agg(to_jsonb(b) - 'name_lc' order by b.name), '[]'::jsonb) into v
+    from _nm_bad b where not exists (select 1 from dl_naming_hidden h where h.dev_key = b.dev_key and h.name_lc = b.name_lc);
+  return jsonb_build_object('total', tot, 'checked', chk, 'hiddenCount', hid, 'rows', v,
+    'hidden', (select coalesce(jsonb_agg(to_jsonb(b) - 'name_lc' || jsonb_build_object('hidden_by', h.hidden_by, 'hidden_at', h.hidden_at) order by b.name), '[]'::jsonb)
+               from _nm_bad b join dl_naming_hidden h on h.dev_key = b.dev_key and h.name_lc = b.name_lc),
+    'lastScan', jsonb_build_object('at', lb.created_at, 'file', lb.file_name, 'newestDevice', (select max(scan_date) from dl_main where batch_id = lb.id)),
+    'byModel', (select count(*) from _nm_ty where src = 'model'));
+end $f$;
