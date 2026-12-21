@@ -1016,3 +1016,9 @@ begin
   select coalesce(jsonb_object_agg(sl, jsonb_build_object('type', item, 'src', src)), '{}'::jsonb) into res from _dt_ty;
   return res;
 end $f$;
+
+
+drop function if exists public.log_presence_event(jsonb);
+drop function if exists public.get_presence_events(jsonb);
+drop function if exists public.clear_presence_events(jsonb);
+drop table if exists public.presence_events;
