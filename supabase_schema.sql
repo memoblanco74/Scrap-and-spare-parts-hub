@@ -983,3 +983,36 @@ begin
   if d2 = d then raise exception 'pattern2'; end if;
   execute d2;
 end $m$;
+
+
+create or replace function public.dl_device_types(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_lap text := '(probook|elitebook|thinkpad|latitude|notebook|zbook|pavilion|inspiron|vostro|ideapad|spectre|envy|\m(240|245|246|250|255|256)\s*g[0-9])'; v_cpu text := '(prodesk|elitedesk|optiplex|thinkcentre|esprimo|compaq\s*(elite|pro|6|8)|\m(mt|sff|usff|tower|microtower|desktop)\M|\m290\s*g[0-9]|400\s*4g\s*3mt|\mm019\M)'; res jsonb;
+begin
+  if not exists (select 1 from public.users u where u.username = payload->>'username' and u.password_encoded = payload->>'password' and not coalesce(u.disabled,false)) then
+    raise exception 'Permission denied';
+  end if;
+  create temporary table if not exists _dt_in (sl text primary key) on commit drop;
+  truncate _dt_in;
+  insert into _dt_in select distinct lower(trim(s)) from jsonb_array_elements_text(coalesce(payload->'serials','[]'::jsonb)) s where trim(s) <> '';
+  create temporary table if not exists _dt_ty (sl text primary key, item text, src text, model text) on commit drop;
+  truncate _dt_ty;
+  insert into _dt_ty
+    select lower(trim(s)), min(w.item), 'serial', null from public.data w, unnest(string_to_array(w.serial_number,'/')) s
+    where w.item in ('Laptop','CPU') and lower(trim(s)) in (select sl from _dt_in) group by 1 having count(distinct w.item) = 1;
+  insert into _dt_ty
+    select lower(trim(l.serial_number)), 'Laptop', 'serial', null from public.laptops l
+    where lower(trim(l.serial_number)) in (select sl from _dt_in) on conflict (sl) do nothing;
+  create temporary table if not exists _dt_m (sl text primary key, model text) on commit drop;
+  truncate _dt_m;
+  insert into _dt_m
+    select x.sl, coalesce(m1.model, m2.model) from (select i.sl from _dt_in i left join _dt_ty t on t.sl = i.sl where t.sl is null) x
+    left join (select lower(trim(s)) sl, min(nullif(trim(w.asset_description),'')) model from public.data w, unnest(string_to_array(w.serial_number,'/')) s where lower(trim(s)) in (select sl from _dt_in) group by 1) m1 on m1.sl = x.sl
+    left join (select lower(trim(a.serial_number)) sl, min(nullif(trim(coalesce(a.brand,'')||' '||coalesce(a.model,'')),'')) model from public.assets a where lower(trim(a.serial_number)) in (select sl from _dt_in) group by 1) m2 on m2.sl = x.sl
+    where coalesce(m1.model, m2.model) is not null;
+  insert into _dt_ty select m.sl, mt.item, 'manual', m.model from _dt_m m join public.dl_model_types mt on mt.model_lc = lower(trim(m.model)) on conflict (sl) do nothing;
+  insert into _dt_ty
+    select sl, case when model ~* v_lap and model !~* v_cpu then 'Laptop' else 'CPU' end, 'model', model
+    from _dt_m where (model ~* v_lap) <> (model ~* v_cpu) on conflict (sl) do nothing;
+  select coalesce(jsonb_object_agg(sl, jsonb_build_object('type', item, 'src', src)), '{}'::jsonb) into res from _dt_ty;
+  return res;
+end $f$;
