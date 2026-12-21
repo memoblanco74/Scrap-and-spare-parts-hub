@@ -784,3 +784,82 @@ begin
   where id = r.id;
   return jsonb_build_object('ok', true, 'model', v_dm);
 end $$;
+
+
+create table if not exists public.dl_naming_hidden (
+  dev_key text not null,
+  name_lc text not null,
+  name text,
+  usr text,
+  hidden_by text,
+  hidden_at timestamptz not null default now(),
+  primary key (dev_key, name_lc)
+);
+alter table public.dl_naming_hidden enable row level security;
+
+create or replace function public.dl_naming_check(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v jsonb; tot int; chk int; lb record; hid int;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewNaming') then
+    raise exception 'Permission denied';
+  end if;
+  select id, created_at, file_name into lb from dl_batches where dataset = 'main' and active order by created_at desc limit 1;
+  if lb.id is null then
+    return jsonb_build_object('total', 0, 'checked', 0, 'hiddenCount', 0, 'rows', '[]'::jsonb, 'hidden', '[]'::jsonb, 'lastScan', null);
+  end if;
+  select count(*) into tot from dl_main dm where dm.batch_id = lb.id;
+  create temporary table if not exists _nm_ty (sl text primary key, item text) on commit drop;
+  truncate _nm_ty;
+  insert into _nm_ty
+    select lower(trim(s)), min(w.item) from data w, unnest(string_to_array(w.serial_number,'/')) s
+    where w.item in ('Laptop','CPU') and trim(s) <> '' group by 1 having count(distinct w.item) = 1;
+  insert into _nm_ty
+    select lower(trim(l.serial_number)), 'Laptop' from laptops l
+    where coalesce(trim(l.serial_number),'') <> '' on conflict (sl) do nothing;
+  select count(*) into chk from dl_main dm
+    where dm.batch_id = lb.id and dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'admin|xceed';
+  create temporary table if not exists _nm_bad (name text, usr text, display_name text, serial text, ou text, scan_date timestamp, dtype text, expected text, issue text, dev_key text, name_lc text) on commit drop;
+  truncate _nm_bad;
+  insert into _nm_bad
+    select q.name, q.usr, q.display_name, q.serial, q.ou, q.scan_date, q.dtype,
+      case q.dtype when 'Laptop' then 'L' when 'CPU' then 'D' else upper(split_part(q.name,'-',1)) end || '-' || upper(trim(q.usr)) || '-' || split_part(q.name,'-',3),
+      case when q.user_bad and q.type_bad then 'User + Type' when q.user_bad then 'User' else 'Type' end,
+      coalesce(nullif(q.serial_lc,''), q.name_lc), q.name_lc
+    from (
+      select dm.name, dm.name_lc, dm.serial_lc, dm.usr, dm.display_name, dm.serial, dm.ou, dm.scan_date, t.item as dtype,
+        upper(split_part(dm.name,'-',2)) <> upper(trim(dm.usr)) as user_bad,
+        (t.item = 'Laptop' and upper(split_part(dm.name,'-',1)) <> 'L') or (t.item = 'CPU' and upper(split_part(dm.name,'-',1)) <> 'D') as type_bad
+      from dl_main dm
+      left join _nm_ty t on t.sl = dm.serial_lc
+      where dm.batch_id = lb.id and dm.name ~* '^[LD]-[^-]+-[^-]+$' and coalesce(trim(dm.usr),'') <> '' and dm.usr !~* 'admin|xceed'
+    ) q
+    where q.user_bad or q.type_bad;
+  select count(*) into hid from _nm_bad b join dl_naming_hidden h on h.dev_key = b.dev_key and h.name_lc = b.name_lc;
+  select coalesce(jsonb_agg(to_jsonb(b) - 'name_lc' order by b.name), '[]'::jsonb) into v
+    from _nm_bad b where not exists (select 1 from dl_naming_hidden h where h.dev_key = b.dev_key and h.name_lc = b.name_lc);
+  return jsonb_build_object('total', tot, 'checked', chk, 'hiddenCount', hid, 'rows', v,
+    'hidden', (select coalesce(jsonb_agg(to_jsonb(b) - 'name_lc' || jsonb_build_object('hidden_by', h.hidden_by, 'hidden_at', h.hidden_at) order by b.name), '[]'::jsonb)
+               from _nm_bad b join dl_naming_hidden h on h.dev_key = b.dev_key and h.name_lc = b.name_lc),
+    'lastScan', jsonb_build_object('at', lb.created_at, 'file', lb.file_name, 'newestDevice', (select max(scan_date) from dl_main where batch_id = lb.id)));
+end $f$;
+
+create or replace function public.dl_naming_hide(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare it jsonb; n int := 0; v_hide boolean := coalesce((payload->>'hide')::boolean, true); k text; nl text;
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewNaming') then
+    raise exception 'Permission denied';
+  end if;
+  for it in select * from jsonb_array_elements(coalesce(payload->'items', '[]'::jsonb)) loop
+    nl := lower(trim(coalesce(it->>'name','')));
+    k := coalesce(nullif(lower(trim(coalesce(it->>'serial',''))), ''), nl);
+    if nl = '' then continue; end if;
+    if v_hide then
+      insert into dl_naming_hidden(dev_key, name_lc, name, usr, hidden_by) values (k, nl, it->>'name', it->>'usr', payload->>'username')
+      on conflict (dev_key, name_lc) do nothing;
+    else
+      delete from dl_naming_hidden where dev_key = k and name_lc = nl;
+    end if;
+    n := n + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'n', n);
+end $f$;
