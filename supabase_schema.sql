@@ -926,3 +926,18 @@ begin
     'lastScan', jsonb_build_object('at', lb.created_at, 'file', lb.file_name, 'newestDevice', (select max(scan_date) from dl_main where batch_id = lb.id)),
     'byModel', (select count(*) from _nm_ty where src = 'model'));
 end $f$;
+
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.dl_naming_check(jsonb)'::regprocedure);
+  if position('''unknown''' in d) > 0 then return; end if;
+  d2 := replace(d, '''byModel'', (select count(*) from _nm_ty where src = ''model''));',
+    '''byModel'', (select count(*) from _nm_ty where src = ''model''),
+    ''unknown'', (select coalesce(jsonb_agg(jsonb_build_object(''name'', dm.name, ''usr'', dm.usr, ''display_name'', dm.display_name, ''serial'', dm.serial, ''ou'', dm.ou, ''scan_date'', dm.scan_date, ''model'', m.model) order by dm.name), ''[]''::jsonb)
+      from dl_main dm left join _nm_ty t on t.sl = dm.serial_lc left join _nm_m m on m.sl = dm.serial_lc
+      where dm.batch_id = lb.id and t.sl is null and dm.name ~* ''^[LD]-[^-]+-[^-]+$'' and coalesce(trim(dm.usr),'''') <> '''' and dm.usr !~* ''admin|xceed''));');
+  if d2 = d then raise exception 'pattern'; end if;
+  execute d2;
+end $m$;
