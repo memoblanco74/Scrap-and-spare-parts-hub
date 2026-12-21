@@ -742,3 +742,45 @@ begin
   delete from public.sp_requests where id = r.id;
   return jsonb_build_object('ok', true, 'id', r.id, 'status', r.status);
 end $$;
+
+
+alter table public.sp_requests add column if not exists edited_by text;
+alter table public.sp_requests add column if not exists edited_at timestamptz;
+
+create or replace function public.sp_req_edit(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare
+  r public.sp_requests;
+  v_u text := payload->>'username';
+  v_type text; v_brand text; v_model text; v_site text; v_loc text; v_res text; v_inc text; v_sn text; v_purpose text; v_dm text; v_qty int;
+begin
+  if not public._user_has_perm(v_u, payload->>'password', 'spApprover', 'canApprove') then raise exception 'Permission denied'; end if;
+  select * into r from public.sp_requests where id = nullif(payload->>'id','')::bigint for update;
+  if not found then raise exception 'Request not found.'; end if;
+  if r.status <> 'pending' then raise exception 'Only pending requests can be edited.'; end if;
+  v_type := trim(coalesce(payload->>'type', r.part_type));
+  v_brand := trim(coalesce(payload->>'brand', r.part_brand));
+  v_model := trim(coalesce(payload->>'model', r.part_model));
+  v_site := trim(coalesce(payload->>'site', r.site));
+  v_loc := trim(coalesce(payload->>'location', r.location));
+  v_res := trim(coalesce(payload->>'reservedFor', r.reserved_for));
+  v_inc := trim(coalesce(payload->>'incident', r.incident));
+  v_purpose := coalesce(nullif(trim(payload->>'purpose'),''), r.purpose);
+  v_sn := upper(trim(coalesce(payload->>'serial', r.device_serial)));
+  v_qty := coalesce(nullif(payload->>'qty','')::int, r.qty_req);
+  if v_purpose not in ('device','upgrade','stock') then raise exception 'Choose a device serial, Upgrade Plan or Stock.'; end if;
+  if v_purpose <> 'device' then
+    v_sn := '';
+    if v_brand = '' or v_model = '' then raise exception 'Choose the brand and model.'; end if;
+  else
+    v_brand := ''; v_model := '';
+  end if;
+  if v_qty < 1 then raise exception 'Quantity must be at least 1.'; end if;
+  if v_type = '' or v_site = '' or v_loc = '' or v_res = '' or v_inc = '' or (v_purpose = 'device' and v_sn = '') then raise exception 'Please fill all fields.'; end if;
+  if lower(v_type) ~ '(screen|keyboard|frame|touchpad|hing)' then raise exception 'This type cannot be requested.'; end if;
+  if not exists (select 1 from public.spareparts where location = 'Smart Village Store' and quantity > 0 and type = v_type and (v_brand = '' or coalesce(brand,'') = v_brand) and (v_model = '' or coalesce(model,'') = v_model)) then raise exception 'This part is not available in the store.'; end if;
+  v_dm := case when v_purpose = 'device' then coalesce(public._dl_model_of(v_sn), '') else '' end;
+  update public.sp_requests set part_type = v_type, part_brand = v_brand, part_model = v_model, qty_req = v_qty, site = v_site, location = v_loc,
+    reserved_for = v_res, incident = v_inc, purpose = v_purpose, device_serial = v_sn, device_model = v_dm, edited_by = v_u, edited_at = now()
+  where id = r.id;
+  return jsonb_build_object('ok', true, 'model', v_dm);
+end $$;

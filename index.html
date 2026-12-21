@@ -11939,7 +11939,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261220235236';
+var APP_VERSION='20261221090819';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12704,7 +12704,7 @@ await loadMine()}catch(e){err(e)}finally{btn.disabled=false}});
 
 ah.innerHTML='<div class="spq"><div class="q-kpis" id="spaK"></div><div id="spaPanel"></div><div class="q-card"><div class="q-row" style="justify-content:space-between;margin-bottom:10px"><h3 style="margin:0">Requests</h3><div class="q-row"><input type="text" id="spaQ" placeholder="Search..." style="width:200px"><button class="q-btn" id="spaRefresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div></div>'
 +'<div class="q-scroll"><table><thead><tr><th>#</th><th>Date</th><th>Requester</th><th>Part</th><th>Qty</th><th>Site / Location</th><th>Account</th><th>Incident</th><th>Device</th><th>Status</th><th>Details</th><th></th></tr></thead><tbody id="spaBody"></tbody></table></div></div></div>';
-var AP={rows:[],f:'pending',q:'',sel:null,cards:[],busy:false,wasOn:false,last:0};
+var AP={rows:[],f:'pending',q:'',sel:null,cards:[],busy:false,wasOn:false,last:0,edit:false,parts:null};
 function renderK(){var c={pending:0,approved:0,rejected:0};AP.rows.forEach(function(r){c[r.status]++});
 var items=[['pending','Pending',c.pending],['approved','Approved',c.approved],['rejected','Rejected',c.rejected],['all','All',AP.rows.length]];
 document.getElementById('spaK').innerHTML=items.map(function(i){return '<div class="q-kpi'+(AP.f===i[0]?' on':'')+'" data-f="'+i[0]+'"><b>'+i[2]+'</b><span>'+i[1]+'</span></div>'}).join('')}
@@ -12713,18 +12713,41 @@ var can=perm('spApprover','canApprove');var tb=document.getElementById('spaBody'
 if(!rows.length){tb.innerHTML='<tr><td colspan="12" class="q-mut" style="text-align:center;padding:18px">Nothing to show.</td></tr>';return}
 tb.innerHTML=rows.map(function(r){var det=r.status==='approved'?('Qty '+r.qty_appr+' · Move '+esc(r.move_ticket)+' · Card #'+r.new_card_id+' · by '+esc(r.approver)):(r.status==='rejected'?('by '+esc(r.approver)+': '+esc(r.reject_reason)):'');
 return '<tr><td>'+r.id+'</td><td>'+esc(fmt(r.created_at))+'</td><td>'+esc(r.requester_name)+'<div class="q-mut">'+esc(r.requester)+'</div></td><td>'+esc(pname(r))+'</td><td>'+r.qty_req+'</td><td>'+esc(r.site+' / '+r.location)+'</td><td>'+esc(r.reserved_for)+'</td><td>'+esc(r.incident)+'</td><td>'+dev(r)+'</td><td>'+pill(r.status)+'</td><td style="white-space:normal;min-width:180px">'+det+'</td><td>'+(r.status==='pending'&&can?'<button class="q-btn p" data-rev="'+r.id+'">Review</button>':'')+'</td></tr>'}).join('')}
+function eTypes(){return uniq((AP.parts||[]).map(function(p){return p.type}))}
+function eOpts(a,cur,ph){return '<option value="">'+ph+'</option>'+a.map(function(x){return '<option value="'+esc(x)+'"'+(x===cur?' selected':'')+'>'+esc(x)+'</option>'}).join('')}
+function eFill(){var g=function(i){return document.getElementById(i)};if(!g('spaEType'))return;var ty=g('spaEType').value,pu=g('spaEPurp').value,dev=pu==='device';
+g('spaEBrandBox').style.display=dev?'none':'';g('spaEModBox').style.display=dev?'none':'';g('spaESnBox').style.display=dev?'':'none';
+var rows=(AP.parts||[]).filter(function(p){return p.type===ty});var cb=g('spaEBrand').getAttribute('data-cur')||g('spaEBrand').value;g('spaEBrand').innerHTML=eOpts(uniq(rows.map(function(p){return p.brand})),cb,'Select brand...');
+var bv=g('spaEBrand').value;var cm=g('spaEMod').getAttribute('data-cur')||g('spaEMod').value;g('spaEMod').innerHTML=eOpts(uniq(rows.filter(function(p){return p.brand===bv}).map(function(p){return p.model})),cm,'Select model...');g('spaEBrand').removeAttribute('data-cur');g('spaEMod').removeAttribute('data-cur')}
+function editHtml(r){return '<div class="q-grid">'
++'<div class="q-f" style="grid-column:span 2"><label>Type</label><select id="spaEType">'+eOpts(eTypes(),r.part_type,'Select type...')+'</select></div>'
++'<div class="q-f"><label>Request for</label><select id="spaEPurp"><option value="device"'+(r.purpose==='device'?' selected':'')+'>Device serial</option><option value="upgrade"'+(r.purpose==='upgrade'?' selected':'')+'>Upgrade Plan</option><option value="stock"'+(r.purpose==='stock'?' selected':'')+'>Stock</option></select></div>'
++'<div class="q-f" id="spaEBrandBox"><label>Brand</label><select id="spaEBrand" data-cur="'+esc(r.part_brand)+'"></select></div>'
++'<div class="q-f" id="spaEModBox"><label>Model</label><select id="spaEMod" data-cur="'+esc(r.part_model)+'"></select></div>'
++'<div class="q-f" id="spaESnBox"><label>Device serial</label><input type="text" id="spaESn" value="'+esc(r.device_serial)+'" autocomplete="off"></div>'
++'<div class="q-f"><label>Requested quantity</label><input type="number" id="spaEQty" min="1" step="1" value="'+r.qty_req+'"></div>'
++'<div class="q-f"><label>Site</label><input type="text" id="spaESite" value="'+esc(r.site)+'" autocomplete="off"></div>'
++'<div class="q-f"><label>Location</label><input type="text" id="spaELoc" value="'+esc(r.location)+'" autocomplete="off"></div>'
++'<div class="q-f"><label>Account</label><input type="text" id="spaEAcc" value="'+esc(r.reserved_for)+'" autocomplete="off"></div>'
++'<div class="q-f"><label>Incident Ticket #</label><input type="text" id="spaEInc" value="'+esc(r.incident)+'" autocomplete="off"></div></div>'
++'<div class="q-row" style="margin:12px 0"><button class="q-btn p" id="spaESave"><i class="fa-solid fa-floppy-disk"></i> Save changes</button><button class="q-btn" id="spaECancel">Cancel</button></div>'}
+async function startEdit(){try{if(!AP.parts)AP.parts=(await rpc('sp_req_parts'))||[];AP.edit=true;renderPanel()}catch(e){err(e)}}
 function renderPanel(){var box=document.getElementById('spaPanel');var r=AP.sel&&AP.rows.filter(function(x){return x.id===AP.sel})[0];
-if(!r||r.status!=='pending'){AP.sel=null;box.innerHTML='';return}
-box.innerHTML='<div class="q-card"><h3>Request #'+r.id+' — '+esc(pname(r))+'</h3><div class="q-info">'
+if(!r||r.status!=='pending'){AP.sel=null;AP.edit=false;box.innerHTML='';return}
+var can=perm('spApprover','canApprove');
+var info=AP.edit?editHtml(r):'<div class="q-info">'
 +'<div><small>Requester</small>'+esc(r.requester_name)+' ('+esc(r.requester)+')</div><div><small>Date</small>'+esc(fmt(r.created_at))+'</div><div><small>Requested qty</small>'+r.qty_req+'</div>'
 +'<div><small>Site / Location</small>'+esc(r.site+' / '+r.location)+'</div><div><small>Account</small>'+esc(r.reserved_for)+'</div><div><small>Incident</small>'+esc(r.incident)+'</div>'
 +(r.purpose==='device'?'<div><small>Device serial</small>'+esc(r.device_serial)+'</div><div><small>Device model</small>'+esc(r.device_model||'-')+'</div>':'<div><small>Purpose</small>'+(r.purpose==='upgrade'?'Upgrade Plan':'Stock')+'</div>')+'</div>'
++(r.edited_by?'<div class="q-mut" style="margin:6px 0">Edited by '+esc(r.edited_by)+' · '+esc(fmt(r.edited_at))+'</div>':'')
++(can?'<div class="q-row" style="margin:8px 0"><button class="q-btn" id="spaEdit"><i class="fa-solid fa-pen"></i> Edit request</button></div>':'');
+box.innerHTML='<div class="q-card"><h3>Request #'+r.id+' — '+esc(pname(r))+'</h3>'+info
 +'<div class="q-grid"><div class="q-f" style="grid-column:1/-1"><label>Deduct from store card</label><input type="hidden" id="spaCard"><div class="q-chips" id="spaNote"></div><div class="q-tiles" id="spaTiles"><span class="q-mut">Loading...</span></div></div>'
 +'<div class="q-f"><label>Approved quantity</label><input type="number" id="spaQty" min="1" max="'+r.qty_req+'" step="1" value="'+r.qty_req+'"></div>'
 +'<div class="q-f"><label>Move Ticket #</label><input type="text" id="spaMv" autocomplete="off"></div>'
 +'<div class="q-f" style="grid-column:span 2"><label>Rejection reason (only for Reject)</label><input type="text" id="spaRsn" autocomplete="off"></div></div>'
 +'<div class="q-row" style="margin-top:12px"><button class="q-btn p" id="spaOk"><i class="fa-solid fa-check"></i> Approve</button><button class="q-btn d" id="spaNo"><i class="fa-solid fa-xmark"></i> Reject</button><button class="q-btn" id="spaX">Close</button></div></div>';
-loadCards(r.id)}
+if(AP.edit)eFill();loadCards(r.id)}
 async function loadCards(id){try{var res=await rpc('sp_req_cards',{id:id});if(AP.sel!==id)return;AP.cards=(res&&res.cards)||[];var hid=document.getElementById('spaCard'),tl=document.getElementById('spaTiles');if(!hid||!tl)return;
 var own=AP.cards.filter(function(x){return !x.other}),oth=AP.cards.filter(function(x){return x.other});var nt=document.getElementById('spaNote');if(nt)nt.innerHTML=(((res&&res.note)||'').split(' · ').filter(Boolean).map(function(x,k){return '<span class="q-ch '+(k===0?'ch-w':'ch-b')+'">'+esc(x)+'</span>'}).join(''))+'<span class="q-ch ch-g">'+own.length+' card'+(own.length===1?'':'s')+'</span>'+(oth.length&&res.otherLabel?'<button type="button" class="q-more" id="spaMore" data-l="'+esc(res.otherLabel)+'" data-n="'+oth.length+'">Show '+esc(res.otherLabel)+' cards ('+oth.length+')</button>':'');
 hid.value='';tl.classList.remove('show-oth');if(!AP.cards.length){tl.innerHTML='<span class="q-mut">No store card has stock for this part.</span>';return}
@@ -12736,9 +12759,18 @@ function selDefault(){var tl=document.getElementById('spaTiles'),hid=document.ge
 async function loadA(){if(AP.busy)return;AP.busy=true;try{AP.rows=await rpc('sp_req_list',{mode:'all'})||[];AP.last=Date.now();renderK();renderT();renderPanel()}catch(e){err(e)}finally{AP.busy=false}}
 document.getElementById('spaRefresh').addEventListener('click',loadA);
 document.getElementById('spaQ').addEventListener('input',function(){AP.q=this.value.trim();renderT()});
+ah.addEventListener('change',function(e){var i=e.target&&e.target.id;if(i==='spaEType'||i==='spaEPurp'){var bx=document.getElementById('spaEBrand'),mx=document.getElementById('spaEMod');if(i==='spaEType'){bx.removeAttribute('data-cur');mx.removeAttribute('data-cur');bx.value='';mx.value=''}eFill()}else if(i==='spaEBrand'){document.getElementById('spaEMod').removeAttribute('data-cur');document.getElementById('spaEMod').value='';eFill()}});
 ah.addEventListener('click',function(e){var mb=e.target.closest('#spaMore');if(mb){var tg=document.getElementById('spaTiles');var on=tg.classList.toggle('show-oth');mb.textContent=on?'Hide '+mb.dataset.l+' cards':'Show '+mb.dataset.l+' cards ('+mb.dataset.n+')';if(!on){var sel=tg.querySelector('.q-tile.on');if(sel&&sel.classList.contains('q-oth'))selDefault()}return}var tl=e.target.closest('.q-tile');if(tl){ah.querySelectorAll('.q-tile.on').forEach(function(x){x.classList.remove('on')});tl.classList.add('on');document.getElementById('spaCard').value=tl.dataset.card;return}var k=e.target.closest('.q-kpi');if(k){AP.f=k.dataset.f;renderK();renderT();return}
-var rv=e.target.closest('[data-rev]');if(rv){AP.sel=Number(rv.dataset.rev);renderPanel();document.getElementById('spaPanel').scrollIntoView({behavior:'smooth',block:'start'});return}
-if(e.target.closest('#spaX')){AP.sel=null;renderPanel();return}
+var rv=e.target.closest('[data-rev]');if(rv){AP.sel=Number(rv.dataset.rev);AP.edit=false;renderPanel();document.getElementById('spaPanel').scrollIntoView({behavior:'smooth',block:'start'});return}
+if(e.target.closest('#spaX')){AP.sel=null;AP.edit=false;renderPanel();return}
+if(e.target.closest('#spaEdit')){startEdit();return}
+if(e.target.closest('#spaECancel')){AP.edit=false;renderPanel();return}
+var es=e.target.closest('#spaESave');if(es){var gv=function(i){return document.getElementById(i).value.trim()},sid=AP.sel,pu=gv('spaEPurp'),q2=parseInt(gv('spaEQty'),10);
+if(!gv('spaEType'))return showNotification('Select the type.','error');if(!q2||q2<1)return showNotification('Quantity must be at least 1.','error');
+if(!gv('spaESite')||!gv('spaELoc')||!gv('spaEAcc')||!gv('spaEInc'))return showNotification('Fill all fields.','error');
+if(pu==='device'&&!gv('spaESn'))return showNotification('Enter the device serial.','error');if(pu!=='device'&&(!gv('spaEBrand')||!gv('spaEMod')))return showNotification('Choose the brand and model.','error');
+es.disabled=true;rpc('sp_req_edit',{id:sid,type:gv('spaEType'),purpose:pu,brand:pu==='device'?'':gv('spaEBrand'),model:pu==='device'?'':gv('spaEMod'),serial:pu==='device'?gv('spaESn'):'',qty:q2,site:gv('spaESite'),location:gv('spaELoc'),reservedFor:gv('spaEAcc'),incident:gv('spaEInc')}).then(async function(){
+logActivity('Spare Part Request Edited','Request #'+sid+' | '+gv('spaEType')+' x'+q2+' | '+gv('spaESite')+' / '+gv('spaELoc')+' | Account: '+gv('spaEAcc')+' | Incident: '+gv('spaEInc'));showNotification('Request #'+sid+' updated.','success');AP.edit=false;await loadA()}).catch(function(x){err(x);es.disabled=false});return}
 var ok=e.target.closest('#spaOk'),no=e.target.closest('#spaNo');if(!ok&&!no)return;
 var id=AP.sel,r=AP.rows.filter(function(x){return x.id===id})[0];if(!r)return;var btn=ok||no;
 if(ok){var qty=parseInt(document.getElementById('spaQty').value,10),card=document.getElementById('spaCard').value,mv=document.getElementById('spaMv').value.trim();
