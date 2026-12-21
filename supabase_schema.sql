@@ -941,3 +941,45 @@ begin
   if d2 = d then raise exception 'pattern'; end if;
   execute d2;
 end $m$;
+
+
+create table if not exists public.dl_model_types (
+  model_lc text primary key,
+  model text not null,
+  item text not null check (item in ('Laptop','CPU')),
+  set_by text,
+  set_at timestamptz not null default now()
+);
+alter table public.dl_model_types enable row level security;
+
+create or replace function public.dl_naming_settype(payload jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare v_model text := trim(coalesce(payload->>'model','')); v_item text := coalesce(payload->>'item','');
+begin
+  if not public._user_has_perm(payload->>'username', payload->>'password', 'deviceLookup', 'canViewNaming') then
+    raise exception 'Permission denied';
+  end if;
+  if v_model = '' then raise exception 'Model is required.'; end if;
+  if v_item = '' then
+    delete from dl_model_types where model_lc = lower(v_model);
+  elsif v_item in ('Laptop','CPU') then
+    insert into dl_model_types(model_lc, model, item, set_by) values (lower(v_model), v_model, v_item, payload->>'username')
+    on conflict (model_lc) do update set item = excluded.item, model = excluded.model, set_by = excluded.set_by, set_at = now();
+  else
+    raise exception 'Invalid type.';
+  end if;
+  return jsonb_build_object('ok', true);
+end $f$;
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.dl_naming_check(jsonb)'::regprocedure);
+  if position('manualModels' in d) > 0 then return; end if;
+  d2 := replace(d, E'  insert into _nm_ty\n    select sl, case', E'  insert into _nm_ty\n    select m.sl, mt.item, ''manual'' from _nm_m m join dl_model_types mt on mt.model_lc = lower(trim(m.model)) on conflict (sl) do nothing;\n  insert into _nm_ty\n    select sl, case');
+  if d2 = d then raise exception 'pattern1'; end if;
+  d := d2;
+  d2 := replace(d, '''byModel'', (select count(*) from _nm_ty where src = ''model''),', '''byModel'', (select count(*) from _nm_ty where src = ''model''),
+    ''manualModels'', (select coalesce(jsonb_agg(jsonb_build_object(''model'', mt.model, ''item'', mt.item, ''n'', coalesce(c.n,0), ''set_by'', mt.set_by) order by mt.model), ''[]''::jsonb) from dl_model_types mt left join (select lower(trim(m.model)) k, count(*) n from _nm_m m join _nm_ty t on t.sl = m.sl and t.src = ''manual'' group by 1) c on c.k = mt.model_lc),');
+  if d2 = d then raise exception 'pattern2'; end if;
+  execute d2;
+end $m$;
