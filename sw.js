@@ -37,34 +37,27 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
-  if (d.tag) {
-    const b2 = new URL('badge-laptop.png?v=3', self.registration.scope).href;
-    const i2 = d.icon || 'https://auurmvfaqkxaxowxoqkl.supabase.co/storage/v1/object/public/images/laptop-screen.png?v=2';
-    event.waitUntil(self.registration.showNotification(d.title || 'Scrap & Spare Parts Hub', { body: d.body || '', icon: i2, badge: b2, tag: d.tag, renotify: true, data: { url: d.url || './' } }));
-    return;
-  }
-  const TAG = 'scrap-hub-logs';
+  const GROUP = 'scrap-hub-group';
   const badge = new URL('badge-laptop.png?v=3', self.registration.scope).href;
   const icon = d.icon || 'https://auurmvfaqkxaxowxoqkl.supabase.co/storage/v1/object/public/images/laptop-screen.png?v=2';
-  const line = (d.title || 'New log') + (d.body ? ' - ' + d.body : '');
-  event.waitUntil(self.registration.getNotifications({ tag: TAG }).then((existing) => {
-    let lines = [line];
-    let count = 1;
+  const item = { tag: d.tag || '', title: d.title || 'New log', body: d.body || '' };
+  event.waitUntil(self.registration.getNotifications({ tag: GROUP }).then((existing) => {
+    let items = [item];
     if (existing && existing.length) {
-      const prev = existing[0].data || {};
-      lines = [line].concat(prev.lines || []).slice(0, 6);
-      count = (prev.count || 1) + 1;
+      const prev = (existing[0].data && existing[0].data.items) || [];
+      items = [item].concat(prev.filter((p) => !(item.tag && p.tag === item.tag))).slice(0, 20);
       existing.forEach((n) => n.close());
     }
-    const title = count > 1 ? 'Scrap Hub - ' + count + ' new logs' : (d.title || 'Scrap & Spare Parts Hub');
-    const body = count > 1 ? lines.join('\n') : (d.body || '');
+    const count = items.length;
+    const title = count > 1 ? 'Scrap Hub - ' + count + ' new notifications' : item.title;
+    const body = count > 1 ? items.slice(0, 6).map((p) => p.title + (p.body ? ' - ' + p.body : '')).join('\n') : item.body;
     return self.registration.showNotification(title, {
       body,
       icon,
       badge,
-      tag: TAG,
+      tag: GROUP,
       renotify: true,
-      data: { url: d.url || './', lines, count }
+      data: { url: d.url || './', items }
     });
   }));
 });
