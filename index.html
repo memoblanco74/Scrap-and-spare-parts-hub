@@ -11952,7 +11952,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261222001310';
+var APP_VERSION='20261222001428';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
@@ -12116,8 +12116,7 @@ var MET=[
 {k:'storage',n:'File storage',ic:'fa-box-archive',lim:1*GB,auto:true,fmt:function(v){return (v/MB).toFixed(2)+' MB'},limt:'1 GB',cum:true},
 {k:'egress',n:'Egress',ic:'fa-arrow-up-from-bracket',lim:5,unit:'GB',fmt:function(v){return v.toFixed(2)+' GB'},limt:'5 GB / month'},
 {k:'realtime',n:'Realtime messages',ic:'fa-tower-broadcast',lim:2000000,unit:'messages',fmt:function(v){return Math.round(v).toLocaleString('en-US')},limt:'2,000,000 / month'},
-{k:'edge',n:'Edge Function invocations',ic:'fa-bolt',lim:500000,unit:'calls',fmt:function(v){return Math.round(v).toLocaleString('en-US')},limt:'500,000 / month'},
-{k:'mau',n:'Monthly active users',ic:'fa-users',lim:50000,unit:'users',fmt:function(v){return Math.round(v).toLocaleString('en-US')},limt:'50,000',noFc:true}
+{k:'edge',n:'Edge Function invocations',ic:'fa-bolt',lim:500000,unit:'calls',fmt:function(v){return Math.round(v).toLocaleString('en-US')},limt:'500,000 / month'}
 ];
 function creds(){var u=(typeof users!=='undefined'&&users[currentUser.email])||{};return{username:currentUser.email,password:u.password}}
 function dstr(t){return new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Africa/Cairo'})}
