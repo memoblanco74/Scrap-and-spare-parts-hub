@@ -5863,7 +5863,7 @@ function handleRealtimeUpdate(payload) {
     else if (table === 'spareparts') {
         const spRow = newRow ? { ...newRow, reservedFor: newRow.reserved_for, purchaseOrder: newRow.purchase_order } : null;
         if (eventType === 'INSERT') {
-            allSpareParts.unshift(spRow);
+            { const di = allSpareParts.findIndex(p => p.id === spRow.id); if (di !== -1) allSpareParts[di] = { ...allSpareParts[di], ...spRow }; else allSpareParts.unshift(spRow); }
         } else if (eventType === 'UPDATE') {
             const index = allSpareParts.findIndex(p => p.id === newRow.id);
             if (index !== -1) allSpareParts[index] = { ...allSpareParts[index], ...spRow };
@@ -5899,7 +5899,7 @@ function handleRealtimeUpdate(payload) {
             mappedRow = { ...newRow, partId: newRow.part_id, partSN: newRow.part_sn, sourceBrand: newRow.source_brand, sourceModel: newRow.source_model, sourceSN: newRow.source_sn, destBrand: newRow.dest_brand, destModel: newRow.dest_model, destSN: newRow.dest_sn, upgradePlan: newRow.upgrade_plan };
         }
         if (eventType === 'INSERT') {
-            allUsageHistory.push(mappedRow);
+            { const di = allUsageHistory.findIndex(u => u.id === mappedRow.id); if (di !== -1) allUsageHistory[di] = mappedRow; else allUsageHistory.push(mappedRow); }
         } else if (eventType === 'UPDATE') {
             const index = allUsageHistory.findIndex(u => u.id === newRow.id);
             if (index !== -1) allUsageHistory[index] = mappedRow;
@@ -5915,7 +5915,7 @@ function handleRealtimeUpdate(payload) {
             mappedRow = { ...newRow, partId: newRow.part_id };
         }
         if (eventType === 'INSERT') {
-            allDeductHistory.push(mappedRow);
+            { const di = allDeductHistory.findIndex(d => d.id === mappedRow.id); if (di !== -1) allDeductHistory[di] = mappedRow; else allDeductHistory.push(mappedRow); }
         } else if (eventType === 'UPDATE') {
             const index = allDeductHistory.findIndex(d => d.id === newRow.id);
             if (index !== -1) allDeductHistory[index] = mappedRow;
@@ -5931,7 +5931,7 @@ function handleRealtimeUpdate(payload) {
             mappedRow = { ...newRow, partSN: newRow.part_sn, partModel: newRow.part_model, deviceBrand: newRow.device_brand, deviceModel: newRow.device_model, deviceSN: newRow.device_sn };
         }
         if (eventType === 'INSERT') {
-            allDowngrades.push(mappedRow);
+            { const di = allDowngrades.findIndex(d => d.id === mappedRow.id); if (di !== -1) allDowngrades[di] = mappedRow; else allDowngrades.push(mappedRow); }
         } else if (eventType === 'UPDATE') {
             const index = allDowngrades.findIndex(d => d.id === newRow.id);
             if (index !== -1) allDowngrades[index] = mappedRow;
@@ -11952,7 +11952,7 @@ var s=window.getSelection&&window.getSelection();if(s&&!s.isCollapsed&&String(s)
 go(dx<0?1:-1)},{passive:true});
 })();
 (function(){
-var APP_VERSION='20261222001428';
+var APP_VERSION='20261224113233';
 var ban=null,pending='',busy=false,snoozeUntil=0;
 function build(v){if(ban)return;ban=document.createElement('div');ban.id='updateBanner';ban.setAttribute('role','alert');ban.innerHTML='<div class="ub-ico"><i class="fa-solid fa-sync-alt"></i></div><div class="ub-txt"><b>New update available</b><span>Close the app and open it again to get the latest version.</span></div><button type="button" class="ub-go">Reload</button><button type="button" class="ub-x" aria-label="Dismiss">&#10005;</button>';document.body.appendChild(ban);ban.querySelector('.ub-go').addEventListener('click',function(){var g=ban.querySelector('.ub-go');g.disabled=true;g.textContent='Updating...';var done=function(){try{location.reload()}catch(e){location.href=location.href}};var u=location.pathname+location.search;Promise.all([fetch(u,{cache:'reload'}),fetch('version.json?t='+Date.now(),{cache:'reload'})]).then(done,done)});ban.querySelector('.ub-x').addEventListener('click',function(){ban.classList.remove('show');snoozeUntil=Date.now()+600000})}
 function show(v){pending=v;if(Date.now()<snoozeUntil)return;build(v);if(ban.classList.contains('show'))return;requestAnimationFrame(function(){ban.classList.add('show')})}
