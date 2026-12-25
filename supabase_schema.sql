@@ -1022,3 +1022,22 @@ drop function if exists public.log_presence_event(jsonb);
 drop function if exists public.get_presence_events(jsonb);
 drop function if exists public.clear_presence_events(jsonb);
 drop table if exists public.presence_events;
+
+
+do $m$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef('public.dl_auto_results(jsonb)'::regprocedure);
+  if position('interval ''7 days''' in d) > 0 then return; end if;
+  d2 := replace(d, 'from (select * from dl_auto_log order by id desc limit 60) l', 'from (select * from dl_auto_log where created_at > now() - interval ''7 days'' order by id desc limit 200) l');
+  if d2 = d then raise exception 'pattern'; end if;
+  execute d2;
+end $m$;
+
+create or replace function public.dl_auto_log_prune() returns void language sql security definer set search_path to 'public' as $$
+  delete from dl_auto_log
+  where created_at < now() - interval '14 days'
+     or (created_at < now() - interval '7 days' and status not in ('success','skipped'));
+$$;
+
+select cron.schedule('dl-auto-log-prune', '30 0 * * *', 'select public.dl_auto_log_prune()');
